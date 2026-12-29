@@ -94,6 +94,7 @@ class RoutineController extends Controller
                     'set_number'     => $set['set_number'] ?? 1,
                     'reps_done'      => max(0, min(999, (int) ($set['reps_done'] ?? 0))),
                     'reps_tracked'   => filter_var($set['reps_tracked'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'rir'            => is_numeric($set['rir'] ?? null) ? max(0, min(3, (int) $set['rir'])) : null,
                     'weight_kg'      => $set['weight_kg'] ?? 0,
                     'logged_at'      => now(),
                 ]);

@@ -18,12 +18,10 @@ class SendMorningMotivationJob implements ShouldQueue
 
     public function handle(NotificationService $notifications): void
     {
-        $currentTime = now()->format('H:i');
-
         $users = User::query()
-            ->whereHas('notificationSetting', function ($q) use ($currentTime) {
+            ->whereHas('notificationSetting', function ($q) {
                 $q->where('morning_motivation_enabled', true)
-                  ->where('morning_motivation_time', $currentTime);
+                  ->dueNow('morning_motivation_time');
             })
             ->whereHas('fcmTokens')
             ->get();

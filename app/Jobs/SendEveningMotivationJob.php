@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\NotificationMessage;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\UserClock;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -18,13 +19,10 @@ class SendEveningMotivationJob implements ShouldQueue
 
     public function handle(NotificationService $notifications): void
     {
-        $currentTime = now()->format('H:i');
-        $today       = now()->toDateString();
-
         $users = User::query()
-            ->whereHas('notificationSetting', function ($q) use ($currentTime) {
+            ->whereHas('notificationSetting', function ($q) {
                 $q->where('evening_motivation_enabled', true)
-                  ->where('evening_motivation_time', $currentTime);
+                  ->dueNow('evening_motivation_time');
             })
             ->whereHas('fcmTokens')
             ->get();
@@ -32,7 +30,7 @@ class SendEveningMotivationJob implements ShouldQueue
         foreach ($users as $user) {
             try {
                 $firstName    = explode(' ', $user->name)[0];
-                $trainedToday = $user->routineLogs()->whereDate('completed_at', $today)->exists();
+                $trainedToday = $user->routineLogs()->whereBetween('completed_at', UserClock::today($user))->exists();
 
                 if ($trainedToday) {
                     $template = NotificationMessage::random('motivacion', 'noche_entrenado');

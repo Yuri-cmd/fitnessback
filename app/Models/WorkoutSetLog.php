@@ -13,6 +13,7 @@ class WorkoutSetLog extends Model
         'set_number',
         'reps_done',
         'reps_tracked',
+        'rir',
         'weight_kg',
         'logged_at',
     ];
@@ -21,6 +22,7 @@ class WorkoutSetLog extends Model
         'logged_at' => 'datetime',
         'weight_kg' => 'float',
         'reps_tracked' => 'boolean',
+        'rir' => 'integer',
     ];
 
     public function user()

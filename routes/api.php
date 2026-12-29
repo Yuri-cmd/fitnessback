@@ -12,10 +12,13 @@ use App\Http\Controllers\Api\NotificationSettingController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProgressCheckinController;
+use App\Http\Controllers\Api\QuickMealController;
 use App\Http\Controllers\Api\RoutineController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\StreakController;
+use App\Http\Controllers\Api\TrainingController;
 use App\Http\Controllers\Api\WaterLogController;
+use App\Http\Controllers\Api\WeeklyReportController;
 use App\Http\Controllers\Api\WeightController;
 use Illuminate\Support\Facades\Route;
 
@@ -52,6 +55,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/workouts/history', [RoutineController::class, 'workoutHistory']);
     Route::get('/workouts/weekly-progress', [RoutineController::class, 'weeklyProgress']);
 
+    // Programas listos y semana de descarga
+    Route::prefix('training')->group(function () {
+        Route::get('/programs', [TrainingController::class, 'programs']);
+        Route::post('/programs/{program}', [TrainingController::class, 'addProgram']);
+        Route::get('/status', [TrainingController::class, 'status']);
+        Route::post('/deload', [TrainingController::class, 'startDeload']);
+        Route::delete('/deload', [TrainingController::class, 'endDeload']);
+    });
+
+    // Resumen semanal con IA
+    Route::get('/reports/weekly', [WeeklyReportController::class, 'show']);
+    Route::post('/reports/weekly', [WeeklyReportController::class, 'store'])->middleware('throttle:10,1');
+
     Route::get('/goals', [GoalController::class, 'index']);
     Route::post('/goals', [GoalController::class, 'store']);
     Route::put('/goals/{goal}', [GoalController::class, 'update']);
@@ -79,6 +95,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('diet')->group(function () {
         Route::get('/plan', [DietController::class, 'plan']);
         Route::get('/day', [DietController::class, 'day']);
+        Route::get('/quick-meals', [QuickMealController::class, 'index']);
+        Route::post('/quick-meals', [QuickMealController::class, 'log']);
+        Route::post('/favorites', [QuickMealController::class, 'storeFavorite']);
+        Route::delete('/favorites/{favorite}', [QuickMealController::class, 'destroyFavorite']);
         Route::get('/adjustment', [DietController::class, 'adjustment']);
         Route::post('/adjustment', [DietController::class, 'applyAdjustment']);
         Route::get('/meals/{mealLog}/photo', [DietController::class, 'photo']);

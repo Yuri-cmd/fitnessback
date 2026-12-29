@@ -24,7 +24,9 @@ class LastSessionsTest extends TestCase
             '2026_04_14_154045_create_exercises_base_table',
             '2026_05_14_000001_create_workout_set_logs_table',
             '2026_05_22_173316_add_soft_deletes_to_users_table',
+            '2026_05_19_000002_create_notification_settings_table',
             '2026_12_30_000001_add_reps_tracked_to_workout_set_logs',
+            '2026_12_31_000001_add_training_and_weekly_features',
         ] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
         }

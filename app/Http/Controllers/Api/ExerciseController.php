@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ExerciseBase;
+use App\Services\ExerciseCatalog;
+use App\Services\TrainingStatus;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 
 class ExerciseController extends Controller
 {
-    public function index()
+    public function index(Request $request, ExerciseCatalog $catalog)
     {
-        return ExerciseBase::all();
+        return response()->json($catalog->forUser($request->user()));
     }
 
     public function store(Request $request)
@@ -69,6 +72,10 @@ class ExerciseController extends Controller
             ->whereIn('exercise_id', $ids)
             ->whereNotNull('routine_log_id')
             ->where('weight_kg', '>', 0)
+            // La semana de descarga usa menos peso a propósito: no sirve de referencia.
+            ->when($request->user()->deload_until, fn ($q, $until) => $q->where(fn ($w) => $w
+                ->where('logged_at', '>', Carbon::parse($until)->endOfDay())
+                ->orWhere('logged_at', '<', Carbon::parse($until)->subDays(TrainingStatus::DELOAD_DAYS - 1)->startOfDay())))
             ->selectRaw('exercise_id, MAX(routine_log_id) as routine_log_id')
             ->groupBy('exercise_id')
             ->pluck('routine_log_id', 'exercise_id');
@@ -79,7 +86,7 @@ class ExerciseController extends Controller
             ->whereIn('routine_log_id', $latest->values()->unique())
             ->whereIn('exercise_id', $latest->keys())
             ->orderBy('set_number')
-            ->get(['exercise_id', 'routine_log_id', 'set_number', 'reps_done', 'reps_tracked', 'weight_kg', 'logged_at']);
+            ->get(['exercise_id', 'routine_log_id', 'set_number', 'reps_done', 'reps_tracked', 'rir', 'weight_kg', 'logged_at']);
 
         $result = [];
         foreach ($latest as $exerciseId => $logId) {
@@ -91,6 +98,7 @@ class ExerciseController extends Controller
                     'set_number'   => (int) $s->set_number,
                     'reps'         => (int) $s->reps_done,
                     'reps_tracked' => (bool) $s->reps_tracked,
+                    'rir'          => $s->rir,
                     'weight_kg'    => (float) $s->weight_kg,
                 ])->all(),
             ];

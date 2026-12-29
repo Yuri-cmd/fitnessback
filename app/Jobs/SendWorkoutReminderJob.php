@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\NotificationMessage;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\UserClock;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -18,31 +19,29 @@ class SendWorkoutReminderJob implements ShouldQueue
 
     public function handle(NotificationService $notifications): void
     {
-        $currentTime = now()->format('H:i');
-        $today       = now()->toDateString();
-
         $users = User::query()
-            ->whereHas('notificationSetting', function ($q) use ($currentTime) {
+            ->whereHas('notificationSetting', function ($q) {
                 $q->where('workout_reminder_enabled', true)
-                  ->where('workout_reminder_time', $currentTime);
+                  ->dueNow('workout_reminder_time');
             })
             ->whereHas('fcmTokens')
-            ->whereDoesntHave('routineLogs', function ($q) use ($today) {
-                $q->whereDate('completed_at', $today);
-            })
             ->get();
 
         foreach ($users as $user) {
             try {
+                $days = $user->notificationSetting->training_days;
+                if ($days && ! in_array(UserClock::now($user)->dayOfWeekIso, $days, true)) continue;
+                if ($user->routineLogs()->whereBetween('completed_at', UserClock::today($user))->exists()) continue;
+
                 $streak = $user->streak?->workout_streak ?? 0;
 
                 if ($streak > 0) {
-                    $days     = $streak === 1 ? 'día' : 'días';
+                    $unit     = $streak === 1 ? 'día' : 'días';
                     $template = NotificationMessage::random('recordatorio', 'con_racha');
                     $body     = str_replace(
                         ['{racha}', '{dias}'],
-                        [$streak, $days],
-                        $template?->body ?? "¡No pierdas tu racha de {$streak} {$days}! Entrena hoy para mantenerla. 💪"
+                        [$streak, $unit],
+                        $template?->body ?? "¡No pierdas tu racha de {$streak} {$unit}! Entrena hoy para mantenerla. 💪"
                     );
                 } else {
                     $template = NotificationMessage::random('recordatorio', 'sin_racha');
@@ -51,7 +50,7 @@ class SendWorkoutReminderJob implements ShouldQueue
 
                 $notifications->sendToUser(
                     $user,
-                    '¿Ya entrenaste hoy?',
+                    $days ? 'Hoy toca entrenar 💪' : '¿Ya entrenaste hoy?',
                     $body,
                     ['type' => 'workout_reminder']
                 );

@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\NotificationMessage;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\UserClock;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -18,13 +19,10 @@ class SendWaterReminderJob implements ShouldQueue
 
     public function handle(NotificationService $notifications): void
     {
-        $currentTime = now()->format('H:i');
-        $today       = now()->toDateString();
-
         $users = User::query()
-            ->whereHas('notificationSetting', function ($q) use ($currentTime) {
+            ->whereHas('notificationSetting', function ($q) {
                 $q->where('water_reminder_enabled', true)
-                  ->whereJsonContains('water_reminder_times', $currentTime);
+                  ->dueNow('water_reminder_times', json: true);
             })
             ->whereHas('fcmTokens')
             ->get();
@@ -34,7 +32,7 @@ class SendWaterReminderJob implements ShouldQueue
                 $setting      = $user->notificationSetting;
                 $goalGlasses  = $setting->water_goal_glasses ?? 8;
                 $totalMl      = (int) $user->waterLogs()
-                                    ->whereDate('logged_at', $today)
+                                    ->whereBetween('logged_at', UserClock::today($user))
                                     ->sum('amount_ml');
                 $glassesLogged = (int) floor($totalMl / 250);
 

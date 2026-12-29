@@ -96,6 +96,16 @@ class User extends Authenticatable
         return $this->hasMany(ProgressCheckin::class);
     }
 
+    public function favoriteMeals()
+    {
+        return $this->hasMany(FavoriteMeal::class);
+    }
+
+    public function weeklyReports()
+    {
+        return $this->hasMany(WeeklyReport::class);
+    }
+
     public function mealLogs()
     {
         return $this->hasMany(MealLog::class);

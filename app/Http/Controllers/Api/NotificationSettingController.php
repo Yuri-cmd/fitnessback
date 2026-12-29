@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\NotificationSetting;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -11,24 +12,7 @@ class NotificationSettingController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
-        $setting = $request->user()->notificationSetting
-            ?? NotificationSetting::firstOrCreate(
-                ['user_id' => $request->user()->id],
-                [
-                    'workout_reminder_enabled'     => true,
-                    'workout_reminder_time'        => '20:00',
-                    'water_reminder_enabled'       => true,
-                    'water_reminder_times'         => ['09:00', '13:00', '18:00'],
-                    'water_goal_glasses'           => 8,
-                    'morning_motivation_enabled'   => true,
-                    'morning_motivation_time'      => '07:00',
-                    'evening_motivation_enabled'   => true,
-                    'evening_motivation_time'      => '21:00',
-                    'birthday_notification_enabled' => true,
-                ]
-            );
-
-        return response()->json($setting);
+        return response()->json($this->settingFor($request->user()));
     }
 
     public function update(Request $request): JsonResponse
@@ -45,13 +29,39 @@ class NotificationSettingController extends Controller
             'evening_motivation_enabled'   => 'sometimes|boolean',
             'evening_motivation_time'      => ['sometimes', 'string', 'regex:/^\d{2}:\d{2}$/'],
             'birthday_notification_enabled' => 'sometimes|boolean',
+            'utc_offset'                   => 'sometimes|integer|between:-720,840',
+            'training_days'                => 'sometimes|nullable|array|max:7',
+            'training_days.*'              => 'integer|between:1,7|distinct',
+            'weigh_in_reminder_enabled'    => 'sometimes|boolean',
+            'weigh_in_reminder_time'       => ['sometimes', 'string', 'regex:/^\d{2}:\d{2}$/'],
+            'meal_reminder_enabled'        => 'sometimes|boolean',
+            'meal_reminder_time'           => ['sometimes', 'string', 'regex:/^\d{2}:\d{2}$/'],
+            'weekly_report_enabled'        => 'sometimes|boolean',
         ]);
 
-        $setting = $request->user()->notificationSetting
-            ?? new NotificationSetting(['user_id' => $request->user()->id]);
-
+        $setting = $this->settingFor($request->user());
         $setting->fill($data)->save();
 
         return response()->json($setting);
+    }
+
+    private function settingFor(User $user): NotificationSetting
+    {
+        return $user->notificationSetting
+            ?? NotificationSetting::firstOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'workout_reminder_enabled'     => true,
+                    'workout_reminder_time'        => '20:00',
+                    'water_reminder_enabled'       => true,
+                    'water_reminder_times'         => ['09:00', '13:00', '18:00'],
+                    'water_goal_glasses'           => 8,
+                    'morning_motivation_enabled'   => true,
+                    'morning_motivation_time'      => '07:00',
+                    'evening_motivation_enabled'   => true,
+                    'evening_motivation_time'      => '21:00',
+                    'birthday_notification_enabled' => true,
+                ]
+            )->refresh();
     }
 }
