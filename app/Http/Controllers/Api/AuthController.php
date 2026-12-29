@@ -101,9 +101,11 @@ class AuthController extends Controller
             'user_agent' => $request->userAgent(),
         ]);
         $user->tokens()->delete();
-        // Las fotos de comidas son datos personales: se borran aunque la cuenta sea soft delete.
+        // Las fotos de comidas y de progreso son datos personales: se borran aunque la cuenta sea soft delete.
         Storage::disk('local')->deleteDirectory("meals/{$user->id}");
         $user->mealLogs()->update(['photo_path' => null]);
+        Storage::disk('local')->deleteDirectory("progress/{$user->id}");
+        $user->progressCheckins()->delete();
         $user->delete(); // soft delete — sets deleted_at, preserves all records
         return response()->json(['message' => 'Cuenta eliminada']);
     }

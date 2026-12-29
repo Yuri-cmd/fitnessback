@@ -142,6 +142,7 @@
 
     <h3>Nutrición con inteligencia artificial</h3>
     <p>Si aceptas usar el asistente, enviamos a Google (servicio Gemini) las fotos y textos de tus comidas, tus preguntas, tu objetivo, metas diarias, restricciones alimentarias y registros recientes, solo para generar la respuesta. No enviamos tu nombre ni tu correo. Las fotos se guardan en nuestro servidor hasta que borres la comida o elimines tu cuenta.</p>
+    <p><strong>Control semanal con fotos (opcional, solo mayores de 18 años):</strong> si lo aceptas, enviamos a Google (servicio Gemini) tus fotos de frente, lado y espalda, las del control anterior, tu peso, tu objetivo y tu número de entrenamientos, solo para comparar tu progreso. No enviamos tu nombre ni tu correo. Son fotos privadas: solo tú puedes verlas en la app y se eliminan de nuestro servidor cuando borras el control o tu cuenta. La foto de la báscula se usa para leer el peso y no se guarda.</p>
 
     <h3>3. Almacenamiento y seguridad</h3>
     <div class="card">
@@ -182,7 +183,7 @@
             <li><strong>Internet:</strong> para sincronizar tus datos con el servidor.</li>
             <li><strong>Notificaciones:</strong> para recordatorios de entrenamiento e hidratación (opcional).</li>
         </ul>
-        <p>La cámara y la galería solo se usan cuando eliges una foto de comida. No accedemos a tu micrófono, contactos ni ubicación.</p>
+        <p>La cámara y la galería solo se usan cuando eliges una foto de comida o de tu control semanal. No accedemos a tu micrófono, contactos ni ubicación.</p>
     </div>
 
     <h3>7. Menores de edad</h3>

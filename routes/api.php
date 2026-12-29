@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\NotificationSettingController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ProgressCheckinController;
 use App\Http\Controllers\Api\RoutineController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\StreakController;
@@ -62,6 +63,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/water-logs/last', [WaterLogController::class, 'destroy']);
 
     // Nutrición (dieta con IA)
+    Route::prefix('progress')->group(function () {
+        Route::get('/checkins', [ProgressCheckinController::class, 'index']);
+        Route::get('/checkins/{checkin}/photo/{view}', [ProgressCheckinController::class, 'photo'])
+            ->whereIn('view', ['front', 'side', 'back']);
+        Route::delete('/checkins/{checkin}', [ProgressCheckinController::class, 'destroy']);
+
+        Route::middleware('throttle:10,1')->group(function () {
+            Route::post('/scale', [ProgressCheckinController::class, 'readScale']);
+            Route::post('/checkins', [ProgressCheckinController::class, 'store']);
+            Route::post('/checkins/{checkin}/analyze', [ProgressCheckinController::class, 'analyze']);
+        });
+    });
+
     Route::prefix('diet')->group(function () {
         Route::get('/plan', [DietController::class, 'plan']);
         Route::get('/day', [DietController::class, 'day']);
