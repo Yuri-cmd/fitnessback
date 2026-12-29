@@ -1,7 +1,12 @@
 name: Deploy backend
 
-# Manual a propósito: ejecuta migraciones sobre la base de producción.
+# Despliega solo con cada push a main (también se puede lanzar a mano).
+# Ojo: aplica las migraciones pendientes sobre la base de producción.
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 concurrency:
