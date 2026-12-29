@@ -265,7 +265,7 @@ class DietController extends Controller
             'properties' => [
                 'meal' => ['type' => 'STRING', 'description' => 'Desayuno, Almuerzo, Cena o Snack'],
                 'title' => ['type' => 'STRING'],
-                'detail' => ['type' => 'STRING', 'description' => 'Ingredientes con cantidades'],
+                'detail' => ['type' => 'STRING', 'description' => 'Ingredientes con cantidades, en una sola línea breve'],
                 'calories' => ['type' => 'INTEGER'],
                 'protein_g' => ['type' => 'INTEGER'],
             ],

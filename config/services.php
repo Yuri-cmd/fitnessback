@@ -30,7 +30,9 @@ return [
 
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
+        // En orden de preferencia; si uno está saturado se usa el siguiente.
+        'models' => env('GEMINI_MODELS', 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-flash-latest'),
+        'thinking' => env('GEMINI_THINKING', 'low'),
     ],
 
     'slack' => [

@@ -11,8 +11,15 @@ class GeminiService
 {
     private const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+    /** Cloudflare corta a los 100 s: todo el intento debe terminar antes. */
+    private const TOTAL_BUDGET_SECONDS = 80;
+
+    /** Saturación o error temporal: se prueba el siguiente modelo. */
+    private const TEMPORARY = [429, 500, 502, 503, 504];
+
     /**
      * Pide a Gemini una respuesta JSON que cumpla el esquema indicado.
+     * Si un modelo está saturado, prueba el siguiente de la lista.
      *
      * @param  array<int, array<string, mixed>>  $parts  Partes del mensaje (texto y/o imagen).
      * @param  array<string, mixed>  $schema
@@ -25,44 +32,75 @@ class GeminiService
             throw new GeminiException('El asistente de nutrición no está configurado.');
         }
 
-        @set_time_limit(150);
+        @set_time_limit(self::TOTAL_BUDGET_SECONDS + 20);
+        $deadline = microtime(true) + self::TOTAL_BUDGET_SECONDS;
 
-        try {
-            $response = Http::withHeaders(['x-goog-api-key' => $key])
-                // Cloudflare corta las peticiones a los 100 s.
-                ->timeout(85)
-                ->retry(2, 1500, fn ($e) => $e instanceof \Illuminate\Http\Client\RequestException
-                    && in_array($e->response->status(), [429, 500, 503], true), throw: false)
-                ->post(self::BASE_URL.'/'.config('services.gemini.model').':generateContent', [
-                    'systemInstruction' => ['parts' => [['text' => $system]]],
-                    'contents' => [['role' => 'user', 'parts' => $parts]],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json',
-                        'responseSchema' => $schema,
-                        'temperature' => 0.4,
-                    ],
+        foreach ($this->models() as $model) {
+            $remaining = (int) floor($deadline - microtime(true));
+            if ($remaining < 10) {
+                break;
+            }
+
+            try {
+                $response = Http::withHeaders(['x-goog-api-key' => $key])
+                    ->connectTimeout(10)
+                    ->timeout($remaining)
+                    ->post(self::BASE_URL."/{$model}:generateContent", [
+                        'systemInstruction' => ['parts' => [['text' => $system]]],
+                        'contents' => [['role' => 'user', 'parts' => $parts]],
+                        'generationConfig' => [
+                            'responseMimeType' => 'application/json',
+                            'responseSchema' => $schema,
+                            'temperature' => 0.4,
+                            'thinkingConfig' => ['thinkingLevel' => config('services.gemini.thinking')],
+                        ],
+                    ]);
+            } catch (ConnectionException $e) {
+                Log::warning('Gemini sin respuesta', ['model' => $model, 'error' => $e->getMessage()]);
+
+                continue;
+            }
+
+            if (in_array($response->status(), self::TEMPORARY, true)) {
+                Log::warning('Gemini saturado', ['model' => $model, 'status' => $response->status()]);
+
+                continue;
+            }
+
+            if ($response->failed()) {
+                Log::warning('Gemini error', [
+                    'model' => $model,
+                    'status' => $response->status(),
+                    'body' => $response->json('error.message'),
                 ]);
-        } catch (ConnectionException $e) {
-            Log::warning('Gemini sin conexión', ['error' => $e->getMessage()]);
-            throw new GeminiException('El asistente tardó demasiado. Inténtalo de nuevo.');
+                throw new GeminiException('El asistente no está disponible ahora. Inténtalo en unos minutos.');
+            }
+
+            $text = collect($response->json('candidates.0.content.parts', []))
+                ->reject(fn ($part) => $part['thought'] ?? false)
+                ->pluck('text')
+                ->implode('');
+            $data = json_decode($text, true);
+
+            if (is_array($data)) {
+                return $data;
+            }
+
+            Log::warning('Gemini respuesta no válida', [
+                'model' => $model,
+                'finish' => $response->json('candidates.0.finishReason'),
+            ]);
         }
 
-        if ($response->failed()) {
-            Log::warning('Gemini error', ['status' => $response->status(), 'body' => $response->json('error.message')]);
-            throw new GeminiException('El asistente no está disponible ahora. Inténtalo en unos minutos.');
-        }
+        throw new GeminiException('El asistente está muy ocupado ahora. Inténtalo en un momento.');
+    }
 
-        $text = collect($response->json('candidates.0.content.parts', []))
-            ->reject(fn ($part) => $part['thought'] ?? false)
-            ->pluck('text')
-            ->implode('');
-        $data = json_decode($text, true);
-
-        if (! is_array($data)) {
-            Log::warning('Gemini respuesta no válida', ['finish' => $response->json('candidates.0.finishReason')]);
-            throw new GeminiException('No pude interpretar la respuesta. Inténtalo de nuevo.');
-        }
-
-        return $data;
+    /** @return string[] */
+    private function models(): array
+    {
+        return array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) config('services.gemini.models'))
+        )));
     }
 }

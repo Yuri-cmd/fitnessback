@@ -109,6 +109,18 @@ class DietTest extends TestCase
         $this->assertDatabaseCount('meal_logs', 0);
     }
 
+    public function test_falls_back_to_next_model_when_saturated(): void
+    {
+        config(['services.gemini.models' => 'modelo-a,modelo-b']);
+        Http::fake([
+            '*modelo-a*' => Http::response(['error' => ['message' => 'high demand']], 503),
+            '*modelo-b*' => Http::response($this->gemini(['answer' => 'Vas bien', 'tips' => []])),
+        ]);
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/diet/review', [])->assertOk()->assertJsonPath('answer', 'Vas bien');
+    }
+
     public function test_gemini_failure_returns_503(): void
     {
         Http::fake(['*' => Http::response(['error' => ['message' => 'bad']], 400)]);
