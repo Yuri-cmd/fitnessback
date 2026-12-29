@@ -12,6 +12,7 @@ class WorkoutSetLog extends Model
         'exercise_id',
         'set_number',
         'reps_done',
+        'reps_tracked',
         'weight_kg',
         'logged_at',
     ];
@@ -19,6 +20,7 @@ class WorkoutSetLog extends Model
     protected $casts = [
         'logged_at' => 'datetime',
         'weight_kg' => 'float',
+        'reps_tracked' => 'boolean',
     ];
 
     public function user()

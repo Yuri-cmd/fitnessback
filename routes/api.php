@@ -36,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
     
     Route::get('/exercises', [ExerciseController::class, 'index']);
     Route::get('/exercises/last-weights', [ExerciseController::class, 'lastWeights']);
+    Route::get('/exercises/last-sessions', [ExerciseController::class, 'lastSessions']);
     Route::post('/exercises', [ExerciseController::class, 'store']);
     Route::put('/exercises/{exercise}', [ExerciseController::class, 'update']);
 
