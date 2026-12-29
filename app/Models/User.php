@@ -86,6 +86,16 @@ class User extends Authenticatable
         return $this->belongsToMany(Achievement::class)->withPivot('earned_at')->withTimestamps();
     }
 
+    public function dietPlans()
+    {
+        return $this->hasMany(DietPlan::class);
+    }
+
+    public function mealLogs()
+    {
+        return $this->hasMany(MealLog::class);
+    }
+
     public function fcmTokens()
     {
         return $this->hasMany(FcmToken::class);

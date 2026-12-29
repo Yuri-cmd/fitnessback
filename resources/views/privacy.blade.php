@@ -140,6 +140,9 @@
         <p><strong>No vendemos ni compartimos tu información con terceros para fines comerciales.</strong></p>
     </div>
 
+    <h3>Nutrición con inteligencia artificial</h3>
+    <p>Si aceptas usar el asistente, enviamos a Google (servicio Gemini) las fotos y textos de tus comidas, tus preguntas, tu objetivo, metas diarias, restricciones alimentarias y registros recientes, solo para generar la respuesta. No enviamos tu nombre ni tu correo. Las fotos se guardan en nuestro servidor hasta que borres la comida o elimines tu cuenta.</p>
+
     <h3>3. Almacenamiento y seguridad</h3>
     <div class="card">
         <ul>
@@ -179,7 +182,7 @@
             <li><strong>Internet:</strong> para sincronizar tus datos con el servidor.</li>
             <li><strong>Notificaciones:</strong> para recordatorios de entrenamiento e hidratación (opcional).</li>
         </ul>
-        <p>No accedemos a tu cámara, micrófono, contactos ni ubicación.</p>
+        <p>La cámara y la galería solo se usan cuando eliges una foto de comida. No accedemos a tu micrófono, contactos ni ubicación.</p>
     </div>
 
     <h3>7. Menores de edad</h3>
@@ -204,7 +207,7 @@
 
     <div class="contact-box">
         <p style="font-size:16px; font-weight:700; margin-bottom:8px;">¿Tienes preguntas?</p>
-        <p>Contáctanos en <a href="mailto:privacidad@magusemail.com">privacidad@magusemail.com</a></p>
+        <p>Contáctanos en <a href="mailto:contacto@mdcm-solutions.com">contacto@mdcm-solutions.com</a></p>
         <p style="margin-top:8px; font-size:12px; color:#aaa;">Power Stack — Fitness Tracker</p>
     </div>
 

@@ -1,0 +1,51 @@
+name: Deploy backend
+
+# Manual a propósito: ejecuta migraciones sobre la base de producción.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Desplegar por SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          # Sube el código sin tocar la configuración ni los archivos del servidor.
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            --exclude='.git/' --exclude='.github/' --exclude='.env' \
+            --exclude='/vendor/' --exclude='/storage/' --exclude='/bootstrap/cache/*' \
+            --exclude='/public/storage' \
+            ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" "bash -s -- '$DEPLOY_PATH'" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+          COMPOSER_ALLOW_SUPERUSER=1 php8.3 "$(command -v composer)" install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          php8.3 artisan migrate --force
+          php8.3 artisan config:clear
+          php8.3 artisan route:clear
+          chown -R www-data:www-data storage bootstrap/cache
+          REMOTE

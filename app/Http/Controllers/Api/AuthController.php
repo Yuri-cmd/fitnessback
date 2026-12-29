@@ -8,6 +8,7 @@ use App\Models\UserProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -100,6 +101,9 @@ class AuthController extends Controller
             'user_agent' => $request->userAgent(),
         ]);
         $user->tokens()->delete();
+        // Las fotos de comidas son datos personales: se borran aunque la cuenta sea soft delete.
+        Storage::disk('local')->deleteDirectory("meals/{$user->id}");
+        $user->mealLogs()->update(['photo_path' => null]);
         $user->delete(); // soft delete — sets deleted_at, preserves all records
         return response()->json(['message' => 'Cuenta eliminada']);
     }

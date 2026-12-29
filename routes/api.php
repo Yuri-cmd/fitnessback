@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AchievementController;
 use App\Http\Controllers\Api\BodyMeasurementController;
+use App\Http\Controllers\Api\DietController;
 use App\Http\Controllers\Api\VersionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ExerciseController;
@@ -58,6 +59,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/water-logs', [WaterLogController::class, 'index']);
     Route::post('/water-logs', [WaterLogController::class, 'store']);
     Route::delete('/water-logs/last', [WaterLogController::class, 'destroy']);
+
+    // Nutrición (dieta con IA)
+    Route::prefix('diet')->group(function () {
+        Route::get('/plan', [DietController::class, 'plan']);
+        Route::get('/day', [DietController::class, 'day']);
+        Route::get('/meals/{mealLog}/photo', [DietController::class, 'photo']);
+        Route::delete('/meals/{mealLog}', [DietController::class, 'destroyMeal']);
+
+        // Las llamadas a la IA tienen costo: se limitan por usuario.
+        Route::middleware('throttle:10,1')->group(function () {
+            Route::post('/plan', [DietController::class, 'generatePlan']);
+            Route::post('/meals', [DietController::class, 'storeMeal']);
+            Route::post('/review', [DietController::class, 'review']);
+        });
+    });
 
     // Rachas
     Route::get('/streaks', [StreakController::class, 'index']);
