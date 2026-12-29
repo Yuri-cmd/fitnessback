@@ -65,6 +65,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('diet')->group(function () {
         Route::get('/plan', [DietController::class, 'plan']);
         Route::get('/day', [DietController::class, 'day']);
+        Route::get('/adjustment', [DietController::class, 'adjustment']);
+        Route::post('/adjustment', [DietController::class, 'applyAdjustment']);
         Route::get('/meals/{mealLog}/photo', [DietController::class, 'photo']);
         Route::delete('/meals/{mealLog}', [DietController::class, 'destroyMeal']);
 

@@ -28,6 +28,7 @@ class DietTest extends TestCase
             '2026_05_14_212618_add_extra_fields_to_user_profiles_table',
             '2026_05_22_173316_add_soft_deletes_to_users_table',
             '2026_12_29_000001_create_diet_tables',
+            '2026_12_30_000002_add_adjustment_fields_to_diet_plans',
         ] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
         }

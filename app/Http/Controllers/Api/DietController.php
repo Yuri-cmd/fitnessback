@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DietPlan;
 use App\Models\MealLog;
 use App\Models\User;
+use App\Services\CalorieAdjuster;
 use App\Services\GeminiService;
 use App\Services\NutritionCalculator;
 use Illuminate\Http\Request;
@@ -53,6 +54,17 @@ class DietController extends Controller
         }
 
         $targets = $calculator->targets($user->profile, $data['goal']);
+        $targets['base_calories'] = $targets['calories'];
+
+        // Un menú nuevo conserva los ajustes hechos según el progreso real.
+        $previous = $this->activePlan($user);
+        if ($previous && $previous->goal === $targets['goal'] && $previous->base_calories) {
+            $offset = $previous->calories - $previous->base_calories;
+            if ($offset !== 0) {
+                $calories = max($calculator->minimumCalories($user->profile), $targets['calories'] + $offset);
+                $targets = [...$targets, ...$calculator->forCalories($calories, $targets['protein_g'])];
+            }
+        }
 
         $prompt = 'Crea un menú de 7 días (lunes a domingo). '
             ."Objetivo: ".self::GOALS[$targets['goal']].'. '
@@ -210,6 +222,32 @@ class DietController extends Controller
             ],
             'required' => ['answer', 'tips'],
         ]));
+    }
+
+    public function adjustment(Request $request, CalorieAdjuster $adjuster)
+    {
+        $plan = $this->activePlan($request->user());
+        if (! $plan) {
+            return response()->json(['adjustment' => null]);
+        }
+
+        return response()->json(['adjustment' => $adjuster->evaluate($request->user(), $plan)]);
+    }
+
+    public function applyAdjustment(Request $request, CalorieAdjuster $adjuster)
+    {
+        $plan = $this->activePlan($request->user());
+        $evaluation = $plan ? $adjuster->evaluate($request->user(), $plan) : null;
+        if (($evaluation['status'] ?? null) !== 'adjust') {
+            return response()->json(['message' => 'Ahora no hay un ajuste pendiente.'], 409);
+        }
+
+        $plan = $adjuster->apply($plan, $evaluation);
+
+        return response()->json([
+            'plan' => $plan,
+            'adjustment' => $adjuster->evaluate($request->user(), $plan),
+        ]);
     }
 
     private function activePlan(User $user): ?DietPlan
