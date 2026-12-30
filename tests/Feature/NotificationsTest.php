@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\FcmToken;
 use App\Models\NotificationSetting;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Kreait\Firebase\Contract\Messaging;
@@ -22,7 +23,7 @@ class NotificationsTest extends TestCase
     /** Lima, UTC-5. */
     private const OFFSET = -300;
 
-    /** @var array<int, array{token: string, type: string, body: string}> */
+    /** @var array<int, array{token: string, type: string, title: string, body: string}> */
     private array $sent = [];
 
     private ?\Throwable $failure = null;
@@ -37,7 +38,8 @@ class NotificationsTest extends TestCase
             if ($this->failure) throw $this->failure;
             $data = json_decode(json_encode($message), true);
             $this->sent[] = [
-                'token' => $data['token'], 'type' => $data['data']['type'] ?? '', 'body' => $data['notification']['body'],
+                'token' => $data['token'], 'type' => $data['data']['type'] ?? '',
+                'title' => $data['notification']['title'], 'body' => $data['notification']['body'],
             ];
 
             return [];
@@ -150,6 +152,23 @@ class NotificationsTest extends TestCase
         $this->assertSame([], $this->sentAt('2026-12-28 08:00'));
         $this->assertSame(['birthday_greeting'], $this->sentAt('2026-12-29 08:00'));
         $this->assertSame([], $this->sentAt('2026-12-29 09:00'));
+    }
+
+    public function test_greetings_use_the_name_with_a_capital_letter(): void
+    {
+        $user = $this->user([
+            'morning_motivation_enabled' => true, 'morning_motivation_time' => '07:00',
+            'evening_motivation_enabled' => true, 'evening_motivation_time' => '20:00',
+            'birthday_notification_enabled' => true,
+        ]);
+        $user->update(['name' => 'yuri marroquín']);
+        UserProfile::create(['user_id' => $user->id, 'birth_date' => '1990-01-06']);
+
+        foreach (['07:00' => '¡Buenos días, Yuri! ', '08:00' => '¡Feliz cumpleaños, Yuri! ', '20:00' => ', Yuri! '] as $time => $greeting) {
+            $this->sentAt("2027-01-06 {$time}");
+            $this->assertCount(1, $this->sent, $time);
+            $this->assertStringContainsString($greeting, $this->sent[0]['title']);
+        }
     }
 
     public function test_rest_days_do_not_ask_to_train_or_threaten_the_streak(): void

@@ -21,6 +21,7 @@ trait UsesAppDatabase
             '2026_04_14_143140_create_weight_logs_table',
             '2026_04_14_143141_create_routines_table',
             '2026_04_14_143144_create_routine_logs_table',
+            '2026_04_14_143446_create_personal_access_tokens_table',
             '2026_04_14_154045_create_exercises_base_table',
             '2026_04_14_154257_create_routine_exercise_table',
             '2026_05_14_000001_create_workout_set_logs_table',
@@ -49,6 +50,7 @@ trait UsesAppDatabase
             '2026_12_31_000002_add_push_fields',
             '2026_12_31_000003_add_workout_due_date_to_user_streaks',
             '2026_12_31_000004_explain_volume_achievement',
+            '2026_12_31_000005_create_support_messages_table',
         ] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
         }

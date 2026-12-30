@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -45,6 +46,20 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * El nombre con mayúscula inicial en cada palabra, aunque se haya escrito de otra forma:
+     * «yuri MARROQUÍN» → «Yuri Marroquín». La app sigue la misma regla.
+     */
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn (?string $name) => preg_replace_callback('/[^\s-]+/u', function (array $match) {
+            $word = $match[0];
+            $rest = mb_substr($word, 1);
+
+            return mb_strtoupper(mb_substr($word, 0, 1)) . ($word === mb_strtoupper($word) ? mb_strtolower($rest) : $rest);
+        }, trim((string) $name)));
     }
 
     /**
