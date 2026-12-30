@@ -8,6 +8,12 @@ use Illuminate\Support\Carbon;
 /** Hora local del usuario según el desfase que envía su teléfono. */
 class UserClock
 {
+    /** Su teléfono ya informó la hora local. Si no, se usa la del servidor. */
+    public static function isKnown(User $user): bool
+    {
+        return $user->notificationSetting?->utc_offset !== null;
+    }
+
     public static function now(User $user): Carbon
     {
         return self::local($user, now());

@@ -28,6 +28,8 @@ trait UsesAppDatabase
             '2026_05_14_182230_add_sort_order_to_routine_exercise_table',
             '2026_05_14_212618_add_extra_fields_to_user_profiles_table',
             '2026_05_14_212619_create_water_logs_table',
+            '2026_05_14_212621_create_achievements_table',
+            '2026_05_14_212623_create_achievement_user_table',
             '2026_05_16_100000_create_fcm_tokens_table',
             '2026_05_19_000001_create_user_streaks_table',
             '2026_05_19_000002_create_notification_settings_table',
@@ -45,6 +47,7 @@ trait UsesAppDatabase
             '2026_12_30_000003_create_progress_checkins_table',
             '2026_12_31_000001_add_training_and_weekly_features',
             '2026_12_31_000002_add_push_fields',
+            '2026_12_31_000003_add_workout_due_date_to_user_streaks',
         ] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
         }

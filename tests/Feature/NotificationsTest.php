@@ -22,7 +22,7 @@ class NotificationsTest extends TestCase
     /** Lima, UTC-5. */
     private const OFFSET = -300;
 
-    /** @var array<int, array{token: string, type: string}> */
+    /** @var array<int, array{token: string, type: string, body: string}> */
     private array $sent = [];
 
     private ?\Throwable $failure = null;
@@ -36,7 +36,9 @@ class NotificationsTest extends TestCase
         $messaging->method('send')->willReturnCallback(function ($message) {
             if ($this->failure) throw $this->failure;
             $data = json_decode(json_encode($message), true);
-            $this->sent[] = ['token' => $data['token'], 'type' => $data['data']['type'] ?? ''];
+            $this->sent[] = [
+                'token' => $data['token'], 'type' => $data['data']['type'] ?? '', 'body' => $data['notification']['body'],
+            ];
 
             return [];
         });
@@ -150,7 +152,33 @@ class NotificationsTest extends TestCase
         $this->assertSame([], $this->sentAt('2026-12-29 09:00'));
     }
 
-    public function test_streaks_close_at_local_midnight_and_count_each_day_once(): void
+    public function test_rest_days_do_not_ask_to_train_or_threaten_the_streak(): void
+    {
+        $user = $this->user([
+            'workout_reminder_enabled' => true, 'workout_reminder_time' => '18:00',
+            'evening_motivation_enabled' => true, 'evening_motivation_time' => '21:00',
+        ]);
+        $routine = $user->routines()->create(['name' => 'R'])->id;
+        Carbon::setTestNow(Carbon::parse('2026-12-28 10:00', 'America/Lima')->utc());
+        $this->postJson("/api/routines/{$routine}/complete")->assertSuccessful();
+
+        // Sin días elegidos solo se avisa que la pierde el último día que le queda.
+        $this->sentAt('2026-12-29 18:00');
+        $this->assertSame('Tu racha de 1 día te está esperando. ¡Un entrenamiento más y sigue creciendo! 🏆', $this->sent[0]['body']);
+        $this->sentAt('2026-12-31 18:00');
+        $this->assertStringStartsWith('¡No pierdas tu racha de 1 día!', $this->sent[0]['body']);
+
+        // Con lunes, miércoles y viernes, el martes es de descanso.
+        $this->putJson('/api/notification-settings', ['training_days' => [1, 3, 5]])->assertOk();
+        $this->assertSame([], $this->sentAt('2026-12-29 18:00'));
+        $this->assertSame(['evening_motivation'], $this->sentAt('2026-12-29 21:00'));
+        $this->assertStringStartsWith('Hoy tocaba descansar', $this->sent[0]['body']);
+        $this->assertSame(['workout_reminder'], $this->sentAt('2026-12-30 18:00'));
+        $this->sentAt('2026-12-30 21:00');
+        $this->assertStringStartsWith('El día aún no termina', $this->sent[0]['body']);
+    }
+
+    public function test_water_streak_closes_at_local_midnight_and_counts_each_day_once(): void
     {
         $user = $this->user(['water_goal_glasses' => 2]);
         $routine = $user->routines()->create(['name' => 'R'])->id;
@@ -163,19 +191,14 @@ class NotificationsTest extends TestCase
         $this->getJson('/api/workouts/weekly-progress')->assertJsonPath('1', true)->assertJsonPath('2', false);
         $this->getJson('/api/stats/activity-heatmap')->assertExactJson([['date' => '2026-12-28', 'count' => 1]]);
 
-        $this->sentAt('2026-12-28 23:59');
-        $this->assertSame(0, (int) $user->streak()->first()->workout_streak);
         $this->sentAt('2026-12-29 00:05');
         $this->sentAt('2026-12-29 00:05');
-        $streak = $user->streak()->first();
-        $this->assertSame([1, 1], [$streak->workout_streak, $streak->water_streak]);
+        $this->assertSame(1, $user->streak()->first()->water_streak);
 
         // Un día sin cumplir reinicia la racha y conserva la mejor marca.
         $this->sentAt('2026-12-30 00:05');
         $streak = $user->streak()->first();
-        $this->assertSame([0, 0, 1, 1], [
-            $streak->workout_streak, $streak->water_streak, $streak->best_workout_streak, $streak->best_water_streak,
-        ]);
+        $this->assertSame([0, 1], [$streak->water_streak, $streak->best_water_streak]);
     }
 
     public function test_only_admins_can_notify_other_people(): void

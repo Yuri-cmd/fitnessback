@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\NotificationSetting;
 use App\Models\User;
+use App\Models\UserStreak;
+use App\Services\UserClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -40,8 +42,16 @@ class NotificationSettingController extends Controller
             'checkin_reminder_enabled'     => 'sometimes|boolean',
         ]);
 
-        $setting = $this->settingFor($request->user());
+        $user = $request->user();
+        $setting = $this->settingFor($user);
+        // Se lee antes de guardar: lo entrenado hasta hoy se cuenta con los días que regían.
+        $streak = $request->has('training_days') && UserClock::isKnown($user) ? UserStreak::of($user) : null;
         $setting->fill($data)->save();
+
+        if ($streak && $setting->wasChanged('training_days')) {
+            $streak->reschedule(UserClock::now($user), $setting->training_days);
+            $streak->save();
+        }
 
         return response()->json($setting);
     }

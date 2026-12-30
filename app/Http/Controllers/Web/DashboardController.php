@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Achievement;
 use App\Models\RoutineLog;
+use App\Models\UserStreak;
 use App\Models\WeightLog;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -28,14 +31,14 @@ class DashboardController extends Controller
         }
 
         // Racha actual (Streak)
-        $streak = $this->calcStreak($user->id);
+        $streak = UserStreak::of($user)->workoutStreakOn(UserClock::now($user));
 
         // Hidratación hoy
         $waterToday = $user->waterLogs()
             ->whereDate('logged_at', now()->toDateString())
             ->sum('amount_ml');
 
-        $this->syncAchievements($user, $streak, $waterToday);
+        Achievement::award($user);
 
         // Tendencia de peso corporal (últimas 2 mediciones)
         $weightTrend = null;
@@ -88,66 +91,6 @@ class DashboardController extends Controller
         $profile->update(array_filter($data, fn ($v) => $v !== null));
 
         return back()->with('success', 'Perfil actualizado correctamente.');
-    }
-
-    private function calcStreak($userId)
-    {
-        $dates = RoutineLog::where('user_id', $userId)
-            ->where('completed_at', '<=', now())
-            ->orderBy('completed_at', 'desc')
-            ->pluck('completed_at')
-            ->map(fn($d) => $d->toDateString())
-            ->unique();
-
-        if ($dates->isEmpty()) return 0;
-
-        $streak = 0;
-        $currentDate = now();
-        
-        // Check if user worked out today or yesterday to continue streak
-        $firstDate = \Carbon\Carbon::parse($dates->first());
-        if ($firstDate->diffInDays(now()) > 1) {
-            return 0;
-        }
-
-        foreach ($dates as $date) {
-            $dateObj = \Carbon\Carbon::parse($date);
-            if ($streak == 0) {
-                $streak = 1;
-                $currentDate = $dateObj;
-                continue;
-            }
-
-            if ($currentDate->diffInDays($dateObj) == 1) {
-                $streak++;
-                $currentDate = $dateObj;
-            } else {
-                break;
-            }
-        }
-
-        return $streak;
-    }
-
-    private function syncAchievements($user, $streak, $waterToday)
-    {
-        $routineCount = RoutineLog::where('user_id', $user->id)->count();
-        
-        $potentialAchievements = \App\Models\Achievement::all();
-        $earnedIds = $user->achievements()->pluck('achievements.id')->toArray();
-
-        foreach ($potentialAchievements as $ach) {
-            if (in_array($ach->id, $earnedIds)) continue;
-
-            $earned = false;
-            if ($ach->type === 'routine_count' && $routineCount >= $ach->threshold) $earned = true;
-            if ($ach->type === 'streak' && $streak >= $ach->threshold) $earned = true;
-            if ($ach->type === 'water_daily' && $waterToday >= $ach->threshold) $earned = true;
-
-            if ($earned) {
-                $user->achievements()->attach($ach->id, ['earned_at' => now()]);
-            }
-        }
     }
 
     private function calcBmi($profile): array

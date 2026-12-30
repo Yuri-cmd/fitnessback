@@ -169,7 +169,7 @@
                     ['¿Cómo funciona el registro de agua?',
                      'Desde el <strong>Dashboard</strong> puedes registrar tu consumo de agua. La meta diaria es 2,000 ml y el progreso se muestra en tiempo real.'],
                     ['¿Qué son los logros?',
-                     'Los logros se otorgan automáticamente al cumplir metas: primera rutina completada, rachas de días consecutivos, meta de hidratación diaria, entre otros.'],
+                     'Los logros se otorgan automáticamente al cumplir metas: primera rutina completada, rachas de entrenamiento, meta de hidratación diaria, entre otros.'],
                     ['¿Puedo exportar mis rutinas?',
                      'Sí. Desde la sección <strong>Rutinas</strong> tienes la opción de exportar a PDF o importar desde un archivo JSON.'],
                     ['¿Cómo elimino mi cuenta?',

@@ -45,7 +45,7 @@ class NotificationMessageSeeder extends Seeder
             // ══════════════════════════════════════════════════════════════════
             ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => '¡No pierdas tu racha de {racha} {dias}! Entrena hoy para mantenerla. 💪'],
             ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => '¡{racha} {dias} de racha y contando! No la rompas hoy. 🔥'],
-            ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => 'Llevas {racha} {dias} seguidos entrenando. ¡Hoy no puede ser la excepción! 💥'],
+            ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => 'Llevas {racha} {dias} de entreno sin fallar. ¡Hoy no puede ser la excepción! 💥'],
             ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => 'Tu racha de {racha} {dias} te está esperando. ¡Un entrenamiento más y sigue creciendo! 🏆'],
             ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => '¡{racha} {dias} de constancia! No pares ahora, estás construyendo un hábito. 💪🔗'],
             ['type' => 'recordatorio', 'context' => 'con_racha', 'body' => 'Racha actual: {racha} {dias}. ¡Protégela! Un entreno de hoy vale oro. 🥇'],

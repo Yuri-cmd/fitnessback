@@ -36,6 +36,9 @@ class SendEveningMotivationJob implements ShouldQueue
                     $template = NotificationMessage::random('motivacion', 'noche_entrenado');
                     $title    = "¡Excelente trabajo, {$firstName}! 🌙";
                     $body     = $template?->body ?? '¡Increíble esfuerzo hoy! 🏆 Descansa bien, mañana volvemos más fuertes.';
+                } elseif (! $user->notificationSetting->isTrainingDay(UserClock::now($user))) {
+                    $title = "¡Buen descanso, {$firstName}! 🌙";
+                    $body  = 'Hoy tocaba descansar: tus músculos crecen mientras te recuperas. 😴';
                 } else {
                     $template = NotificationMessage::random('motivacion', 'noche_no_entrenado');
                     $title    = "¡Termina el día fuerte, {$firstName}! 🌙";

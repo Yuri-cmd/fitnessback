@@ -32,7 +32,7 @@ class WaterLogController extends Controller
         $summary = $this->summary($user);
         if ($summary['goal_reached']) {
             $streak = $user->streak ?? UserStreak::firstOrCreate(['user_id' => $user->id]);
-            $streak->countDay('water', UserClock::now($user));
+            $streak->countWater(UserClock::now($user));
             $streak->save();
         }
 

@@ -12,7 +12,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
-/** Al empezar el día de cada usuario, cierra el anterior: suma a sus rachas o las reinicia. */
+/** Al empezar el día de cada usuario, cierra el agua del anterior: suma a su racha o la reinicia. */
 class UpdateStreaksJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
@@ -43,18 +43,11 @@ class UpdateStreaksJob implements ShouldQueue
         $range = [UserClock::stored($yesterday->copy()->startOfDay()), UserClock::stored($yesterday->copy()->endOfDay())];
         $goalMl = ($user->notificationSetting->water_goal_glasses ?? 8) * self::ML_PER_GLASS;
 
-        $done = [
-            'workout' => $user->routineLogs()->whereBetween('completed_at', $range)->exists(),
-            'water' => (int) $user->waterLogs()->whereBetween('logged_at', $range)->sum('amount_ml') >= $goalMl,
-        ];
-
         $streak = $user->streak ?? UserStreak::firstOrCreate(['user_id' => $user->id]);
-        foreach ($done as $type => $met) {
-            if ($met) {
-                $streak->countDay($type, $yesterday);
-            } else {
-                $streak->{"{$type}_streak"} = 0;
-            }
+        if ((int) $user->waterLogs()->whereBetween('logged_at', $range)->sum('amount_ml') >= $goalMl) {
+            $streak->countWater($yesterday);
+        } else {
+            $streak->water_streak = 0;
         }
         $streak->save();
     }

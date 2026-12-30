@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class NotificationSetting extends Model
 {
@@ -44,6 +45,12 @@ class NotificationSetting extends Model
         'weekly_report_enabled'        => 'boolean',
         'checkin_reminder_enabled'     => 'boolean',
     ];
+
+    /** Sin días elegidos, cualquiera puede ser de entrenamiento. */
+    public function isTrainingDay(Carbon $day): bool
+    {
+        return ! $this->training_days || in_array($day->dayOfWeekIso, $this->training_days);
+    }
 
     /**
      * Configuraciones cuya hora guardada en $column (o la hora fija $time) es
