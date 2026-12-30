@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ExerciseController;
 use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\NotificationSettingController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProgressCheckinController;
@@ -26,6 +27,12 @@ Route::get('/version', [VersionController::class, 'check']);
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+
+// Detrás de Cloudflare muchos usuarios comparten IP: el límite que protege va por correo, en el controlador.
+Route::middleware('throttle:30,1')->group(function () {
+    Route::post('/password/code', [PasswordResetController::class, 'sendCode']);
+    Route::post('/password/reset', [PasswordResetController::class, 'reset']);
+});
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);

@@ -5,6 +5,7 @@ use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\GoalController;
 use App\Http\Controllers\Web\RoutineController;
 use App\Http\Controllers\Web\StatsController;
+use App\Http\Controllers\Web\SupportController;
 use App\Http\Controllers\Web\WeightController;
 use App\Http\Controllers\Web\WikiController;
 use Illuminate\Support\Facades\Route;
@@ -12,17 +13,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', fn () => redirect('/dashboard'));
 Route::get('/privacy', fn () => view('privacy'))->name('privacy');
 
-Route::get('/support', fn () => view('support'))->name('support');
-Route::post('/support', function (\Illuminate\Http\Request $request) {
-    $request->validate([
-        'name'    => 'required|string|max:100',
-        'email'   => 'required|email',
-        'subject' => 'required|string',
-        'message' => 'required|string|min:10',
-    ]);
-    \Illuminate\Support\Facades\Log::info('Soporte: ' . json_encode($request->only('name','email','subject','message')));
-    return back()->with('support_sent', true);
-})->name('support.send');
+Route::get('/support', [SupportController::class, 'show'])->name('support');
+Route::post('/support', [SupportController::class, 'send'])->name('support.send')->middleware('throttle:20,1');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');

@@ -102,7 +102,7 @@
             <div class="rounded-xl p-4 mb-5 text-sm font-semibold flex items-center gap-2"
                  style="background:rgba(161,205,53,0.1); color:#5a7a0a;">
                 <i class="fa-solid fa-circle-check"></i>
-                Tu mensaje fue enviado. Te responderemos pronto.
+                Recibimos tu mensaje. Te responderemos pronto a tu correo.
             </div>
             @endif
 
@@ -121,7 +121,7 @@
                         <label class="form-label">Nombre</label>
                         <input type="text" name="name"
                                value="{{ old('name', Auth::check() ? Auth::user()->name : '') }}"
-                               class="form-input" placeholder="Tu nombre" required>
+                               class="form-input" placeholder="Tu nombre" maxlength="100" required>
                     </div>
                     <div>
                         <label class="form-label">Correo electrónico</label>
@@ -133,11 +133,9 @@
                 <div>
                     <label class="form-label">Asunto</label>
                     <select name="subject" class="form-input">
-                        <option value="bug">Reportar un error</option>
-                        <option value="account">Problema con mi cuenta</option>
-                        <option value="feature">Sugerencia de mejora</option>
-                        <option value="data">Solicitud de eliminación de datos</option>
-                        <option value="other">Otro</option>
+                        @foreach($subjects as $value => $label)
+                        <option value="{{ $value }}" @selected(old('subject') === $value)>{{ $label }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
@@ -145,8 +143,11 @@
                     <textarea name="message" rows="5"
                               class="form-input resize-none"
                               placeholder="Describe tu problema o pregunta con el mayor detalle posible..."
+                              minlength="10" maxlength="5000"
                               required>{{ old('message') }}</textarea>
                 </div>
+                {{-- Invisible para las personas: solo lo llenan los robots. --}}
+                <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
                 <button type="submit" class="btn-primary">
                     <i class="fa-solid fa-paper-plane mr-2"></i>Enviar mensaje
                 </button>

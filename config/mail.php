@@ -100,4 +100,7 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    // Adónde llegan los mensajes de Soporte y las respuestas a los correos de la app.
+    'support_address' => env('MAIL_SUPPORT_ADDRESS', 'contacto@mdcm-solutions.com'),
+
 ];

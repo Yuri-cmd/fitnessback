@@ -145,6 +145,9 @@
     <p><strong>Control semanal con fotos (opcional, solo mayores de 18 años):</strong> si lo aceptas, enviamos a Google (servicio Gemini) tus fotos de frente, lado y espalda, las del control anterior, tu peso, tu objetivo y tu número de entrenamientos, solo para comparar tu progreso. No enviamos tu nombre ni tu correo. Son fotos privadas: solo tú puedes verlas en la app y se eliminan de nuestro servidor cuando borras el control o tu cuenta. La foto de la báscula se usa para leer el peso y no se guarda.</p>
     <p><strong>Resumen semanal (opcional):</strong> si lo aceptas, enviamos a Google (servicio Gemini) los datos de tu semana (entrenamientos, series por músculo, esfuerzo, peso, calorías, proteína y tu objetivo), solo para escribir el resumen. No enviamos tu nombre, tu correo ni tus fotos.</p>
 
+    <h3>Correos</h3>
+    <p>Para enviarte correos, como el código para recuperar tu contraseña o la respuesta a un mensaje de Soporte, usamos un proveedor de correo que recibe tu dirección y el contenido del mensaje. No los usamos para publicidad.</p>
+
     <h3>3. Almacenamiento y seguridad</h3>
     <div class="card">
         <ul>
