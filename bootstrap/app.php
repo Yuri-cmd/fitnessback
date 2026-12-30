@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,4 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn ($request) => $request->is('api/*') || $request->expectsJson()
         );
+        // La app muestra este texto tal cual.
+        $exceptions->render(fn (ThrottleRequestsException $e, $request) => $request->is('api/*')
+            ? response()->json(['message' => 'Demasiados intentos. Espera un momento y vuelve a intentarlo.'], 429, $e->getHeaders())
+            : null);
     })->create();

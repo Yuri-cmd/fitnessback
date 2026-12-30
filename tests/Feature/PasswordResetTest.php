@@ -155,4 +155,14 @@ class PasswordResetTest extends TestCase
         $this->askCode()->assertOk();
         $this->reset($this->code())->assertOk();
     }
+
+    public function test_the_app_gets_the_limit_message_in_spanish(): void
+    {
+        foreach (range(1, 30) as $n) {
+            $this->askCode("persona{$n}@example.com")->assertOk();
+        }
+        $this->askCode('persona31@example.com')->assertTooManyRequests()
+            ->assertHeader('Retry-After')
+            ->assertJson(['message' => 'Demasiados intentos. Espera un momento y vuelve a intentarlo.']);
+    }
 }

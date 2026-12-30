@@ -44,7 +44,8 @@ return [
             'encryption' => env('MAIL_ENCRYPTION', 'tls'),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            // La app espera 10 s por respuesta: mejor fallar antes que dejarla colgada.
+            'timeout' => 8,
             'local_domain' => env('MAIL_EHLO_DOMAIN'),
         ],
 
