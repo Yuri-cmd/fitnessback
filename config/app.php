@@ -67,6 +67,9 @@ return [
 
     'timezone' => env('APP_TIMEZONE', 'UTC'),
 
+    // Usuarios que pueden enviar avisos a otros, separados por comas. Vacío = nadie.
+    'admin_user_ids' => array_filter(array_map('trim', explode(',', (string) env('ADMIN_USER_IDS', '')))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

@@ -7,24 +7,27 @@ use App\Http\Controllers\Controller;
 use App\Models\ProgressCheckin;
 use App\Models\User;
 use App\Services\GeminiService;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
-/** Control semanal: peso y tres fotos que la IA compara con el control anterior. */
+/**
+ * Control semanal: peso y tres fotos. El primero es el punto de partida y cada siguiente,
+ * siete días después, se compara con el anterior y recibe una calificación.
+ */
 class ProgressCheckinController extends Controller
 {
-    private const INTERVAL_DAYS = 7;
-
-    /** Margen para quien hace su control un día antes. */
-    private const MIN_DAYS = 6;
-
     /** Hasta 6 fotos por consulta: Gemini admite 20 MB en total. */
     private const PHOTO_RULE = 'required|file|mimes:jpg,jpeg,png,webp|max:2048';
 
     private const VIEW_NAMES = ['front' => 'frente', 'side' => 'lado', 'back' => 'espalda'];
 
     private const GOALS = ['lose' => 'bajar grasa', 'maintain' => 'mantener el peso', 'gain' => 'ganar masa muscular'];
+
+    private const PHOTO_CHECK = 'Marca photos_ok en false solo si alguna foto ACTUAL no muestra a una persona, no permite ver '
+        .'el cuerpo o muestra desnudez, y explica en photo_issue qué foto repetir. También márcalo en false si la persona parece '
+        .'menor de edad. La ropa deportiva o el traje de baño son normales.';
 
     private const SYSTEM = 'Eres un entrenador que revisa el progreso físico semanal de una persona adulta. '
         .'Respondes en español neutro, con respeto, de forma concreta y breve. '
@@ -46,8 +49,8 @@ class ProgressCheckinController extends Controller
         return response()->json([
             'checkins' => $checkins,
             'blocked' => $this->blockedReason($user),
-            'next_due_at' => $last?->created_at->copy()->addDays(self::INTERVAL_DAYS)->toIso8601String(),
-            'can_check_in' => ! $last || $this->isDue($last),
+            'next_due_at' => $last?->nextDueAt($user)->toIso8601String(),
+            'can_check_in' => ! $last || $this->isDue($user, $last),
         ]);
     }
 
@@ -96,9 +99,11 @@ class ProgressCheckinController extends Controller
         ]);
 
         $last = $user->progressCheckins()->latest('id')->first();
-        if ($last && ! $this->isDue($last)) {
+        if ($last && ! $this->isDue($user, $last)) {
+            $date = $last->nextDueAt($user)->locale('es')->isoFormat('dddd D [de] MMMM');
+
             return response()->json([
-                'message' => 'Ya hiciste tu control de esta semana. Bórralo si quieres repetirlo.',
+                'message' => "Tu próximo control es el {$date}. Si quieres repetir el último, bórralo primero.",
             ], 409);
         }
 
@@ -109,7 +114,7 @@ class ProgressCheckinController extends Controller
         $checkin = $user->progressCheckins()->create(['weight' => $data['weight'], ...$paths]);
 
         try {
-            $analysis = $this->analyzeCheckin($user, $checkin);
+            $analysis = $this->evaluate($user, $checkin, $last);
             if (! $analysis['photos_ok']) {
                 $this->remove($checkin);
 
@@ -119,7 +124,7 @@ class ProgressCheckinController extends Controller
             }
             $checkin->update(['analysis' => $analysis]);
         } catch (GeminiException) {
-            // Las fotos y el peso quedan guardados; el análisis se puede reintentar.
+            // Las fotos y el peso quedan guardados; la calificación se puede reintentar.
         }
 
         $user->weightLogs()->create(['weight' => $data['weight']]);
@@ -128,12 +133,14 @@ class ProgressCheckinController extends Controller
         return response()->json($checkin, 201);
     }
 
-    /** Reintenta el análisis de un control que quedó pendiente. */
+    /** Reintenta la calificación de un control que quedó pendiente. */
     public function analyze(Request $request, ProgressCheckin $checkin)
     {
         $this->authorizeCheckin($request, $checkin);
         if ($checkin->analysis === null) {
-            $analysis = $this->analyzeCheckin($request->user(), $checkin);
+            $user = $request->user();
+            $previous = $user->progressCheckins()->where('id', '<', $checkin->id)->latest('id')->first();
+            $analysis = $this->evaluate($user, $checkin, $previous);
             if (! $analysis['photos_ok']) {
                 $this->remove($checkin);
 
@@ -165,89 +172,139 @@ class ProgressCheckinController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function analyzeCheckin(User $user, ProgressCheckin $checkin): array
+    private function evaluate(User $user, ProgressCheckin $checkin, ?ProgressCheckin $previous): array
     {
-        $previous = $user->progressCheckins()->where('id', '<', $checkin->id)->latest('id')->first();
+        return $previous ? $this->compare($user, $checkin, $previous) : $this->baseline($checkin);
+    }
 
-        $parts = [];
-        foreach (array_filter(['ANTERIOR' => $previous, 'ACTUAL' => $checkin]) as $label => $item) {
-            foreach (self::VIEW_NAMES as $view => $name) {
-                $path = $item->{"{$view}_path"};
-                if (! Storage::disk('local')->exists($path)) continue;
-                $parts[] = ['text' => "Control {$label}, foto de {$name}:"];
-                $parts[] = $this->image(Storage::disk('local')->get($path), Storage::disk('local')->mimeType($path));
-            }
+    /**
+     * Punto de partida: no hay nada que calificar. La IA solo revisa que las fotos sirvan para
+     * comparar la próxima semana y, si no responde, se guardan igual.
+     *
+     * @return array<string, mixed>
+     */
+    private function baseline(ProgressCheckin $checkin): array
+    {
+        try {
+            $result = $this->gemini->json(
+                self::SYSTEM,
+                [...$this->photos('ACTUAL', $checkin), ['text' => self::PHOTO_CHECK]],
+                $this->schema(['photos_ok', 'photo_issue'])
+            );
+        } catch (GeminiException) {
+            $result = ['photos_ok' => true];
         }
-        $parts[] = ['text' => $this->context($user, $checkin, $previous)];
-
-        $result = $this->gemini->json(self::SYSTEM, $parts, $this->schema());
 
         return [
-            'photos_ok' => (bool) ($result['photos_ok'] ?? false),
-            'photo_issue' => mb_substr((string) ($result['photo_issue'] ?? ''), 0, 200),
-            // El primer control es el punto de partida: todavía no hay progreso que calificar.
-            'score' => $previous ? min(10, max(1, (int) ($result['score'] ?? 5))) : null,
-            'summary' => (string) ($result['summary'] ?? ''),
-            'observations' => array_slice($result['observations'] ?? [], 0, 4),
-            'next_steps' => array_slice($result['next_steps'] ?? [], 0, 3),
-            'weight_change' => $previous ? round($checkin->weight - $previous->weight, 1) : null,
-            'days_since_previous' => $previous ? (int) round($previous->created_at->diffInDays($checkin->created_at)) : null,
+            ...$this->photoCheck($result),
+            'score' => null,
+            'summary' => 'Este es tu punto de partida. En 7 días repite las fotos en el mismo lugar, con la misma '
+                .'luz y a la misma distancia, y recibirás tu primera calificación.',
+            'observations' => [],
+            'next_steps' => [],
+            'weight_change' => null,
+            'days_since_previous' => null,
         ];
     }
 
-    private function context(User $user, ProgressCheckin $checkin, ?ProgressCheckin $previous): string
+    /** @return array<string, mixed> */
+    private function compare(User $user, ProgressCheckin $checkin, ProgressCheckin $previous): array
+    {
+        $change = round($checkin->weight - $previous->weight, 1);
+        $days = max(1, (int) round(UserClock::local($user, $previous->created_at)->startOfDay()
+            ->diffInDays(UserClock::local($user, $checkin->created_at)->startOfDay())));
+
+        $result = $this->gemini->json(
+            self::SYSTEM,
+            [
+                ...$this->photos('ANTERIOR', $previous),
+                ...$this->photos('ACTUAL', $checkin),
+                ['text' => $this->context($user, $checkin, $previous, $change, $days)],
+            ],
+            $this->schema()
+        );
+
+        return [
+            ...$this->photoCheck($result),
+            'score' => min(10, max(1, (int) ($result['score'] ?? 5))),
+            'summary' => (string) ($result['summary'] ?? ''),
+            'observations' => array_slice($result['observations'] ?? [], 0, 4),
+            'next_steps' => array_slice($result['next_steps'] ?? [], 0, 3),
+            'weight_change' => $change,
+            'days_since_previous' => $days,
+        ];
+    }
+
+    /** @return array{photos_ok: bool, photo_issue: string} */
+    private function photoCheck(array $result): array
+    {
+        return [
+            'photos_ok' => (bool) ($result['photos_ok'] ?? false),
+            'photo_issue' => mb_substr((string) ($result['photo_issue'] ?? ''), 0, 200),
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function photos(string $label, ProgressCheckin $checkin): array
+    {
+        $parts = [];
+        foreach (self::VIEW_NAMES as $view => $name) {
+            $path = $checkin->{"{$view}_path"};
+            if (! Storage::disk('local')->exists($path)) continue;
+            $parts[] = ['text' => "Control {$label}, foto de {$name}:"];
+            $parts[] = $this->image(Storage::disk('local')->get($path), Storage::disk('local')->mimeType($path));
+        }
+
+        return $parts;
+    }
+
+    private function context(User $user, ProgressCheckin $checkin, ProgressCheckin $previous, float $change, int $days): string
     {
         $goal = self::GOALS[$user->dietPlans()->latest('id')->value('goal')] ?? 'mejorar su condición física';
         $target = $user->profile?->goal_weight ? " Peso objetivo: {$user->profile->goal_weight} kg." : '';
-        $text = "Objetivo: {$goal}.{$target} Peso actual: {$checkin->weight} kg. ";
-
-        $rules = 'Marca photos_ok en false solo si alguna foto ACTUAL no muestra a una persona, no permite ver el cuerpo '
-            .'o muestra desnudez, y explica en photo_issue qué foto repetir. También márcalo en false si la persona parece menor de edad. '
-            .'La ropa deportiva o el traje de baño son normales. ';
-
-        if (! $previous) {
-            return $text.$rules.'Es su primer control: en "summary" explica en 2 frases que es su punto de partida y qué se '
-                .'comparará la próxima semana; en "observations" describe postura o zonas a trabajar, con tacto; '
-                .'en "next_steps" da hasta 3 acciones para esta semana. Usa 5 en score.';
-        }
-
-        $days = max(1, (int) round($previous->created_at->diffInDays($checkin->created_at)));
-        $change = round($checkin->weight - $previous->weight, 1);
         $workouts = $user->routineLogs()->whereBetween('completed_at', [$previous->created_at, $checkin->created_at])->count();
 
-        return $text."Control anterior: hace {$days} días, con {$previous->weight} kg (cambio: {$change} kg). "
-            ."Entrenamientos completados desde entonces: {$workouts}. ".$rules
-            .'Compara cada foto ACTUAL con su par ANTERIOR. "score" va de 1 a 10 y califica el progreso de este periodo hacia '
+        return "Objetivo: {$goal}.{$target} Peso actual: {$checkin->weight} kg. "
+            ."Control anterior: hace {$days} días, con {$previous->weight} kg (cambio: {$change} kg). "
+            ."Entrenamientos completados desde entonces: {$workouts}. ".self::PHOTO_CHECK.' '
+            .'Compara cada foto ACTUAL con su par ANTERIOR. Si alguna ANTERIOR no permite comparar, dilo en "summary" y '
+            .'califica con el peso y la constancia. "score" va de 1 a 10 y califica el progreso de este periodo hacia '
             .'el objetivo, considerando la constancia, el cambio de peso (un ritmo sano, no el más rápido) y los cambios visibles: '
             .'5 es sin avance, 7 es buen ritmo, 9 o más es excepcional. En "summary" resume en 2 o 3 frases cómo va y por qué esa '
             .'nota; en "observations" compara por zonas; en "next_steps" da hasta 3 acciones para la próxima semana.';
     }
 
-    /** @return array<string, mixed> */
-    private function schema(): array
+    /**
+     * @param  string[]|null  $only  campos que se piden; null = todos
+     * @return array<string, mixed>
+     */
+    private function schema(?array $only = null): array
     {
+        $properties = [
+            'photos_ok' => ['type' => 'BOOLEAN'],
+            'photo_issue' => ['type' => 'STRING'],
+            'score' => ['type' => 'INTEGER'],
+            'summary' => ['type' => 'STRING'],
+            'observations' => [
+                'type' => 'ARRAY',
+                'items' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'area' => ['type' => 'STRING'],
+                        'detail' => ['type' => 'STRING'],
+                        'trend' => ['type' => 'STRING', 'enum' => ['better', 'same', 'focus']],
+                    ],
+                    'required' => ['area', 'detail', 'trend'],
+                ],
+            ],
+            'next_steps' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+        ];
+        $fields = $only ?? array_keys($properties);
+
         return [
             'type' => 'OBJECT',
-            'properties' => [
-                'photos_ok' => ['type' => 'BOOLEAN'],
-                'photo_issue' => ['type' => 'STRING'],
-                'score' => ['type' => 'INTEGER'],
-                'summary' => ['type' => 'STRING'],
-                'observations' => [
-                    'type' => 'ARRAY',
-                    'items' => [
-                        'type' => 'OBJECT',
-                        'properties' => [
-                            'area' => ['type' => 'STRING'],
-                            'detail' => ['type' => 'STRING'],
-                            'trend' => ['type' => 'STRING', 'enum' => ['better', 'same', 'focus']],
-                        ],
-                        'required' => ['area', 'detail', 'trend'],
-                    ],
-                ],
-                'next_steps' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
-            ],
-            'required' => ['photos_ok', 'photo_issue', 'score', 'summary', 'observations', 'next_steps'],
+            'properties' => array_intersect_key($properties, array_flip($fields)),
+            'required' => $fields,
         ];
     }
 
@@ -264,9 +321,9 @@ class ProgressCheckinController extends Controller
             : null;
     }
 
-    private function isDue(ProgressCheckin $last): bool
+    private function isDue(User $user, ProgressCheckin $last): bool
     {
-        return $last->created_at->lte(now()->subDays(self::MIN_DAYS));
+        return $last->nextDueAt($user)->isPast();
     }
 
     private function storePhoto(UploadedFile $photo, User $user): string

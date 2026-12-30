@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Models\UserStreak;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 
 class WaterLogController extends Controller
@@ -12,19 +14,7 @@ class WaterLogController extends Controller
 
     public function index(Request $request)
     {
-        $user        = $request->user();
-        $today       = now()->toDateString();
-        $goalGlasses = $user->notificationSetting?->water_goal_glasses ?? 8;
-        $totalMl     = (int) $user->waterLogs()->whereDate('logged_at', $today)->sum('amount_ml');
-        $glasses     = (int) floor($totalMl / self::ML_PER_GLASS);
-
-        return response()->json([
-            'date'          => $today,
-            'total_ml'      => $totalMl,
-            'glasses'       => $glasses,
-            'goal_glasses'  => $goalGlasses,
-            'goal_reached'  => $glasses >= $goalGlasses,
-        ]);
+        return response()->json($this->summary($request->user()));
     }
 
     public function store(Request $request)
@@ -33,70 +23,52 @@ class WaterLogController extends Controller
             'glasses' => 'required|integer|min:1|max:10',
         ]);
 
-        $amountMl = $request->glasses * self::ML_PER_GLASS;
-
-        $log = $request->user()->waterLogs()->create([
-            'amount_ml' => $amountMl,
+        $user = $request->user();
+        $user->waterLogs()->create([
+            'amount_ml' => $request->glasses * self::ML_PER_GLASS,
             'logged_at' => now(),
         ]);
 
-        // Recalcular totales para devolver estado actualizado
-        $user        = $request->user();
-        $today       = now()->toDateString();
-        $goalGlasses = $user->notificationSetting?->water_goal_glasses ?? 8;
-        $totalMl     = (int) $user->waterLogs()->whereDate('logged_at', $today)->sum('amount_ml');
-        $glasses     = (int) floor($totalMl / self::ML_PER_GLASS);
-
-        // Si acaba de alcanzar la meta, actualizar racha de agua
-        if ($glasses >= $goalGlasses) {
+        $summary = $this->summary($user);
+        if ($summary['goal_reached']) {
             $streak = $user->streak ?? UserStreak::firstOrCreate(['user_id' => $user->id]);
-            if ($streak->last_water_date?->toDateString() !== $today) {
-                $newStreak = $streak->water_streak + 1;
-                $streak->water_streak    = $newStreak;
-                $streak->last_water_date = $today;
-                if ($newStreak > $streak->best_water_streak) {
-                    $streak->best_water_streak = $newStreak;
-                }
-                $streak->save();
-            }
+            $streak->countDay('water', UserClock::now($user));
+            $streak->save();
         }
 
-        return response()->json([
-            'date'         => $today,
-            'total_ml'     => $totalMl,
-            'glasses'      => $glasses,
-            'goal_glasses' => $goalGlasses,
-            'goal_reached' => $glasses >= $goalGlasses,
-        ], 201);
+        return response()->json($summary, 201);
     }
 
+    /** Elimina el último vaso registrado hoy. */
     public function destroy(Request $request)
     {
-        $user  = $request->user();
-        $today = now()->toDateString();
-
-        // Elimina el último vaso registrado hoy
+        $user = $request->user();
         $last = $user->waterLogs()
-            ->whereDate('logged_at', $today)
+            ->whereBetween('logged_at', UserClock::today($user))
             ->latest('logged_at')
             ->first();
 
-        if (!$last) {
+        if (! $last) {
             return response()->json(['message' => 'No hay registros hoy'], 404);
         }
-
         $last->delete();
 
-        $goalGlasses = $user->notificationSetting?->water_goal_glasses ?? 8;
-        $totalMl     = (int) $user->waterLogs()->whereDate('logged_at', $today)->sum('amount_ml');
-        $glasses     = (int) floor($totalMl / self::ML_PER_GLASS);
+        return response()->json($this->summary($user));
+    }
 
-        return response()->json([
-            'date'         => $today,
-            'total_ml'     => $totalMl,
-            'glasses'      => $glasses,
+    /** @return array<string, mixed> */
+    private function summary(User $user): array
+    {
+        $goalGlasses = $user->notificationSetting?->water_goal_glasses ?? 8;
+        $totalMl = (int) $user->waterLogs()->whereBetween('logged_at', UserClock::today($user))->sum('amount_ml');
+        $glasses = intdiv($totalMl, self::ML_PER_GLASS);
+
+        return [
+            'date' => UserClock::now($user)->toDateString(),
+            'total_ml' => $totalMl,
+            'glasses' => $glasses,
             'goal_glasses' => $goalGlasses,
             'goal_reached' => $glasses >= $goalGlasses,
-        ]);
+        ];
     }
 }

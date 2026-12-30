@@ -2,41 +2,32 @@
 
 namespace Tests\Feature;
 
+use App\Models\NotificationSetting;
 use App\Models\ProgressCheckin;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\UsesAppDatabase;
 
 class ProgressCheckinTest extends TestCase
 {
+    use UsesAppDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
-        DB::purge('sqlite');
-        foreach ([
-            '0001_01_01_000000_create_users_table',
-            '0001_01_01_000001_create_cache_table',
-            '2026_04_14_143139_create_user_profiles_table',
-            '2026_04_14_143140_create_weight_logs_table',
-            '2026_04_14_143141_create_routines_table',
-            '2026_04_14_143144_create_routine_logs_table',
-            '2026_05_14_000002_add_logged_at_to_weight_logs_table',
-            '2026_05_14_212618_add_extra_fields_to_user_profiles_table',
-            '2026_05_22_173316_add_soft_deletes_to_users_table',
-            '2026_12_29_000001_create_diet_tables',
-            '2026_12_30_000003_create_progress_checkins_table',
-        ] as $migration) {
-            Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
-        }
-        config(['services.gemini.key' => 'test-key', 'services.gemini.models' => 'm1']);
+        $this->migrateApp();
         Storage::fake('local');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function user(string $birth = '1995-01-01'): User
@@ -75,34 +66,42 @@ class ProgressCheckinTest extends TestCase
         ], ['Accept' => 'application/json']);
     }
 
-    private function age(User $user, int $days): void
-    {
-        $user->progressCheckins()->first()->forceFill(['created_at' => now()->subDays($days)])->save();
-    }
-
-    public function test_first_checkin_is_a_baseline_without_score(): void
+    public function test_first_checkin_is_the_baseline_and_sets_the_next_date(): void
     {
         $user = $this->user();
-        $this->fakeGemini($this->analysis());
+        $this->fakeGemini(['photos_ok' => true, 'photo_issue' => '']);
 
         $this->send()->assertCreated()
             ->assertJsonPath('analysis.score', null)
+            ->assertJsonPath('analysis.observations', [])
             ->assertJsonMissingPath('front_path');
 
         $this->assertSame(79.5, (float) $user->profile()->first()->current_weight);
         $this->assertSame(1, $user->weightLogs()->count());
         $this->assertCount(3, Storage::disk('local')->allFiles("progress/{$user->id}"));
-        $this->getJson('/api/progress/checkins')->assertJsonPath('can_check_in', false);
-        $this->send()->assertStatus(409);
+        // A la IA solo se le pregunta si las fotos sirven: no hay nada que calificar.
+        $this->assertSame(['photos_ok', 'photo_issue'], Http::recorded()->last()[0]['generationConfig']['responseSchema']['required']);
     }
 
-    public function test_second_checkin_compares_six_photos_and_scores(): void
+    public function test_next_checkin_opens_seven_local_days_later(): void
     {
         $user = $this->user();
+        NotificationSetting::create(['user_id' => $user->id, 'water_reminder_times' => ['09:00'], 'utc_offset' => -300]);
         $this->fakeGemini($this->analysis());
-        $this->send(80);
-        $this->age($user, 7);
 
+        // Martes 22 a las 20:30 en Lima; en UTC ya es miércoles 23.
+        Carbon::setTestNow('2026-12-23 01:30:00');
+        $this->send(80)->assertCreated();
+        $this->getJson('/api/progress/checkins')
+            ->assertJsonPath('can_check_in', false)
+            ->assertJsonPath('next_due_at', '2026-12-29T00:00:00-05:00');
+
+        Carbon::setTestNow('2026-12-29 04:59:00');
+        $this->send(79.4)->assertStatus(409)
+            ->assertJsonPath('message', 'Tu próximo control es el martes 29 de diciembre. Si quieres repetir el último, bórralo primero.');
+
+        Carbon::setTestNow('2026-12-29 05:01:00');
+        $this->getJson('/api/progress/checkins')->assertJsonPath('can_check_in', true);
         $this->send(79.4)->assertCreated()
             ->assertJsonPath('analysis.score', 7)
             ->assertJsonPath('analysis.weight_change', -0.6)
@@ -110,6 +109,8 @@ class ProgressCheckinTest extends TestCase
 
         $last = Http::recorded()->last()[0];
         $this->assertCount(6, collect($last['contents'][0]['parts'])->filter(fn ($p) => isset($p['inlineData'])));
+        // La cuenta vuelve a empezar desde el control más reciente.
+        $this->getJson('/api/progress/checkins')->assertJsonPath('next_due_at', '2027-01-05T00:00:00-05:00');
     }
 
     public function test_minors_and_missing_birth_date_are_blocked(): void
@@ -135,14 +136,29 @@ class ProgressCheckinTest extends TestCase
         $this->assertCount(0, Storage::disk('local')->allFiles());
     }
 
-    public function test_checkin_survives_ai_outage_and_can_be_retried(): void
+    public function test_baseline_does_not_depend_on_the_ai(): void
     {
         $this->user();
-        $ok = ['candidates' => [['content' => ['parts' => [['text' => json_encode($this->analysis())]]]]]];
-        Http::fake(['*' => Http::sequence()->push([], 503)->push($ok)]);
+        Http::fake(['*' => Http::response([], 503)]);
 
-        $id = $this->send()->assertCreated()->assertJsonPath('analysis', null)->json('id');
-        $this->postJson("/api/progress/checkins/{$id}/analyze")->assertOk()->assertJsonPath('analysis.summary', 'Buen avance.');
+        $this->send()->assertCreated()
+            ->assertJsonPath('analysis.score', null)
+            ->assertJsonPath('analysis.photos_ok', true);
+    }
+
+    public function test_grade_survives_ai_outage_and_can_be_retried(): void
+    {
+        $this->user();
+        $reply = fn (array $payload) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($payload)]]]]]];
+        Http::fake(['*' => Http::sequence()
+            ->push($reply(['photos_ok' => true, 'photo_issue' => '']))
+            ->push([], 503)
+            ->push($reply($this->analysis()))]);
+
+        $this->send(80)->assertCreated();
+        Carbon::setTestNow(now()->addDays(7));
+        $id = $this->send(79)->assertCreated()->assertJsonPath('analysis', null)->json('id');
+        $this->postJson("/api/progress/checkins/{$id}/analyze")->assertOk()->assertJsonPath('analysis.score', 7);
     }
 
     public function test_photos_are_private_and_deleted_with_the_checkin(): void

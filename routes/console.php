@@ -1,13 +1,13 @@
 <?php
 
-use App\Jobs\SendWorkoutReminderJob;
-use App\Jobs\SendWaterReminderJob;
-use App\Jobs\UpdateStreaksJob;
-use App\Jobs\SendMorningMotivationJob;
-use App\Jobs\SendEveningMotivationJob;
 use App\Jobs\SendBirthdayGreetingJob;
 use App\Jobs\SendCheckinReminderJob;
 use App\Jobs\SendDailyRemindersJob;
+use App\Jobs\SendEveningMotivationJob;
+use App\Jobs\SendMorningMotivationJob;
+use App\Jobs\SendWaterReminderJob;
+use App\Jobs\SendWorkoutReminderJob;
+use App\Jobs\UpdateStreaksJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -16,21 +16,17 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Cada minuto revisa qué usuarios tienen recordatorio configurado para ahora
-Schedule::job(new SendWorkoutReminderJob)->everyMinute()->name('workout-reminders');
-// Pesarse, registrar la comida y resumen del lunes
-Schedule::job(new SendDailyRemindersJob)->everyMinute()->name('daily-reminders');
-Schedule::job(new SendWaterReminderJob)->everyMinute()->name('water-reminders');
-
-// Cada día a medianoche actualiza/reinicia las rachas
-Schedule::job(new UpdateStreaksJob)->dailyAt('00:05')->name('update-streaks');
-
-// Motivación mañanera y nocturna según hora configurada por el usuario
-Schedule::job(new SendMorningMotivationJob)->everyMinute()->name('morning-motivation');
-Schedule::job(new SendEveningMotivationJob)->everyMinute()->name('evening-motivation');
-
-// Felicitación de cumpleaños a las 08:00 de Perú
-Schedule::job(new SendBirthdayGreetingJob)->dailyAt('08:00')->timezone('America/Lima')->name('birthday-greetings');
-
-// Recordatorio del control semanal con fotos
-Schedule::job(new SendCheckinReminderJob)->dailyAt('09:00')->timezone('America/Lima')->name('checkin-reminders');
+// Cada minuto, cada trabajo busca a quién le toca ahora en su hora local.
+// Van en 'sync' porque el servidor no tiene un worker de colas para este proyecto.
+foreach ([
+    'workout-reminders' => SendWorkoutReminderJob::class,
+    'daily-reminders' => SendDailyRemindersJob::class,
+    'water-reminders' => SendWaterReminderJob::class,
+    'morning-motivation' => SendMorningMotivationJob::class,
+    'evening-motivation' => SendEveningMotivationJob::class,
+    'birthday-greetings' => SendBirthdayGreetingJob::class,
+    'checkin-reminders' => SendCheckinReminderJob::class,
+    'update-streaks' => UpdateStreaksJob::class,
+] as $name => $job) {
+    Schedule::job(new $job, null, 'sync')->everyMinute()->name($name);
+}

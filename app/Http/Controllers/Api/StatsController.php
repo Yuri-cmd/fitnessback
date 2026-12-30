@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\RoutineLog;
 use App\Models\WorkoutSetLog;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,14 +36,17 @@ class StatsController extends Controller
 
     public function activityHeatmap(Request $request)
     {
-        $logs = RoutineLog::where('user_id', $request->user()->id)
-            ->whereYear('completed_at', now()->year)
-            ->select(DB::raw('DATE(completed_at) as date'), DB::raw('COUNT(*) as count'))
-            ->groupBy('date')
-            ->orderBy('date')
-            ->get();
+        $user = $request->user();
 
-        return response()->json($logs);
+        $days = RoutineLog::where('user_id', $user->id)
+            ->where('completed_at', '>=', UserClock::stored(UserClock::now($user)->startOfYear()))
+            ->orderBy('completed_at')
+            ->pluck('completed_at')
+            ->countBy(fn ($at) => UserClock::local($user, $at)->toDateString())
+            ->map(fn ($count, $date) => ['date' => $date, 'count' => $count])
+            ->values();
+
+        return response()->json($days);
     }
 
     public function personalRecords(Request $request)

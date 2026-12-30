@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\FcmToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,9 +16,14 @@ class FcmTokenController extends Controller
             'platform' => 'sometimes|string|in:ios,android',
         ]);
 
-        $request->user()->fcmTokens()->updateOrCreate(
+        // El token identifica al teléfono: si cambió de cuenta, pasa a la que lo usa ahora.
+        FcmToken::updateOrCreate(
             ['token' => $request->token],
-            ['platform' => $request->input('platform', 'ios')]
+            [
+                'user_id'      => $request->user()->id,
+                'platform'     => $request->input('platform', 'ios'),
+                'last_seen_at' => now(),
+            ]
         );
 
         return response()->json(['message' => 'Token guardado']);

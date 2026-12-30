@@ -182,7 +182,7 @@
         <p>La aplicación móvil puede solicitar los siguientes permisos:</p>
         <ul>
             <li><strong>Internet:</strong> para sincronizar tus datos con el servidor.</li>
-            <li><strong>Notificaciones:</strong> para recordatorios de entrenamiento e hidratación (opcional).</li>
+            <li><strong>Notificaciones:</strong> para tus recordatorios de entrenamiento, comidas, agua, peso y control semanal, y tu resumen de la semana (opcional).</li>
         </ul>
         <p>La cámara y la galería solo se usan cuando eliges una foto de comida o de tu control semanal. No accedemos a tu micrófono, contactos ni ubicación.</p>
     </div>

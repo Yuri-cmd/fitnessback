@@ -26,6 +26,7 @@ class NotificationSetting extends Model
         'meal_reminder_enabled',
         'meal_reminder_time',
         'weekly_report_enabled',
+        'checkin_reminder_enabled',
     ];
 
     protected $casts = [
@@ -41,24 +42,26 @@ class NotificationSetting extends Model
         'weigh_in_reminder_enabled'    => 'boolean',
         'meal_reminder_enabled'        => 'boolean',
         'weekly_report_enabled'        => 'boolean',
+        'checkin_reminder_enabled'     => 'boolean',
     ];
 
     /**
      * Configuraciones cuya hora guardada en $column (o la hora fija $time) es
-     * ahora mismo en la hora local de cada usuario.
+     * ahora mismo en la hora local de cada usuario. Sin zona horaria no se sabe
+     * qué hora es para esa persona, así que no se le avisa.
      */
     public function scopeDueNow(Builder $query, ?string $column, ?string $time = null, bool $json = false): void
     {
-        $offsets = self::query()->distinct()->pluck('utc_offset');
+        $offsets = self::query()->whereNotNull('utc_offset')->distinct()->pluck('utc_offset');
 
         $query->where(function (Builder $q) use ($offsets, $column, $time, $json) {
             $q->whereRaw('1 = 0');
             foreach ($offsets as $offset) {
-                $now = ($offset === null ? now() : now()->utcOffset($offset))->format('H:i');
+                $now = now()->utcOffset($offset)->format('H:i');
                 if ($column === null && $now !== $time) continue;
 
                 $q->orWhere(function (Builder $w) use ($offset, $column, $now, $json) {
-                    $offset === null ? $w->whereNull('utc_offset') : $w->where('utc_offset', $offset);
+                    $w->where('utc_offset', $offset);
                     if ($column !== null) {
                         $json ? $w->whereJsonContains($column, $now) : $w->where($column, $now);
                     }

@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\NotificationMessage;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\UserClock;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,27 +17,28 @@ class SendBirthdayGreetingJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    private const TIME = '08:00';
+
     public function handle(NotificationService $notifications): void
     {
-        $todayMonth = now()->month;
-        $todayDay   = now()->day;
-
         $users = User::query()
             ->whereHas('notificationSetting', function ($q) {
-                $q->where('birthday_notification_enabled', true);
+                $q->where('birthday_notification_enabled', true)
+                  ->dueNow(null, self::TIME);
             })
-            ->whereHas('profile', function ($q) use ($todayMonth, $todayDay) {
-                $q->whereMonth('birth_date', $todayMonth)
-                  ->whereDay('birth_date', $todayDay);
-            })
+            ->whereHas('profile', fn ($q) => $q->whereNotNull('birth_date'))
             ->whereHas('fcmTokens')
-            ->with('profile')
+            ->with(['profile', 'notificationSetting'])
             ->get();
 
         foreach ($users as $user) {
             try {
+                $today = UserClock::now($user);
+                $birth = $user->profile->birth_date;
+                if ($birth->format('m-d') !== $today->format('m-d')) continue;
+
                 $firstName = explode(' ', $user->name)[0];
-                $age       = $user->profile?->age;
+                $age       = $today->year - $birth->year;
                 $ageText   = $age ? " ¡{$age} años!" : '';
                 $template  = NotificationMessage::random('cumpleanos');
                 $body      = $template?->body ?? 'Que este nuevo año de vida esté lleno de metas alcanzadas y récords personales. 🏋️🎂';

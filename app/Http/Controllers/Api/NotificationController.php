@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\FcmToken;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
@@ -54,7 +55,7 @@ class NotificationController extends Controller
             'body'  => 'required|string|max:255',
         ]);
 
-        $totalTokens = \App\Models\FcmToken::count();
+        $totalTokens = FcmToken::registered()->count();
 
         if ($totalTokens === 0) {
             return response()->json([

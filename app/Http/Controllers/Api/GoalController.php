@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Goal;
 use App\Models\WeightLog;
 use App\Models\RoutineLog;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 
 class GoalController extends Controller
@@ -25,7 +26,7 @@ class GoalController extends Controller
                     // Por simplicidad para el prototipo, marcamos completado si alcanza el valor exacto o lo supera en la dirección deseada.
                 }
             } elseif ($goal->type === 'workouts_weekly') {
-                $startOfWeek = now()->startOfWeek();
+                $startOfWeek = UserClock::stored(UserClock::now($request->user())->startOfWeek());
                 $count = RoutineLog::where('user_id', $request->user()->id)
                     ->where('completed_at', '>=', $startOfWeek)
                     ->count();

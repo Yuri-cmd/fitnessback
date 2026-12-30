@@ -37,6 +37,7 @@ class NotificationSettingController extends Controller
             'meal_reminder_enabled'        => 'sometimes|boolean',
             'meal_reminder_time'           => ['sometimes', 'string', 'regex:/^\d{2}:\d{2}$/'],
             'weekly_report_enabled'        => 'sometimes|boolean',
+            'checkin_reminder_enabled'     => 'sometimes|boolean',
         ]);
 
         $setting = $this->settingFor($request->user());

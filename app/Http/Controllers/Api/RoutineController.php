@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Routine;
 use App\Models\RoutineLog;
+use App\Services\UserClock;
 use Illuminate\Http\Request;
 
 class RoutineController extends Controller
@@ -163,19 +164,20 @@ class RoutineController extends Controller
 
     public function weeklyProgress(Request $request)
     {
-        $startOfWeek = now()->startOfWeek();
-        $endOfWeek = now()->endOfWeek();
+        $user = $request->user();
+        $now = UserClock::now($user);
 
-        $logs = RoutineLog::where('user_id', $request->user()->id)
-            ->whereBetween('completed_at', [$startOfWeek, $endOfWeek])
-            ->get();
+        $trained = RoutineLog::where('user_id', $user->id)
+            ->whereBetween('completed_at', [
+                UserClock::stored($now->copy()->startOfWeek()),
+                UserClock::stored($now->copy()->endOfWeek()),
+            ])
+            ->get()
+            ->map(fn ($log) => UserClock::local($user, $log->completed_at)->dayOfWeekIso);
 
         $progress = [];
         for ($i = 1; $i <= 7; $i++) {
-            $hasWorkout = $logs->contains(function ($log) use ($i) {
-                return $log->completed_at->dayOfWeekIso == $i;
-            });
-            $progress[$i] = $hasWorkout;
+            $progress[$i] = $trained->contains($i);
         }
 
         return response()->json($progress);

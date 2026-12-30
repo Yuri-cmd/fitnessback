@@ -134,8 +134,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // Notificaciones push (prueba)
     Route::prefix('notifications')->group(function () {
         Route::post('/test',         [NotificationController::class, 'test']);
-        Route::post('/broadcast',    [NotificationController::class, 'broadcast']);
-        Route::post('/send-to-user', [NotificationController::class, 'sendToUser']);
+        // Escriben a otras personas: solo los usuarios de ADMIN_USER_IDS.
+        Route::middleware('can:notify-users')->group(function () {
+            Route::post('/broadcast',    [NotificationController::class, 'broadcast']);
+            Route::post('/send-to-user', [NotificationController::class, 'sendToUser']);
+        });
     });
 
     // Estadísticas

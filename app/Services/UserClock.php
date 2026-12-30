@@ -10,9 +10,15 @@ class UserClock
 {
     public static function now(User $user): Carbon
     {
+        return self::local($user, now());
+    }
+
+    /** El mismo instante, expresado en la hora local del usuario. */
+    public static function local(User $user, Carbon $at): Carbon
+    {
         $offset = $user->notificationSetting?->utc_offset;
 
-        return $offset === null ? now() : now()->utcOffset($offset);
+        return $offset === null ? $at->copy() : $at->copy()->utcOffset($offset);
     }
 
     /** Mismo instante, en la zona en que se guardan las fechas. */
