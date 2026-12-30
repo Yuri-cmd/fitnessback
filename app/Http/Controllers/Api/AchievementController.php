@@ -10,9 +10,6 @@ class AchievementController extends Controller
 {
     public function index(Request $request)
     {
-        $user = $request->user();
-        Achievement::award($user);
-
-        return response()->json($user->achievements()->withPivot('earned_at')->get());
+        return response()->json(Achievement::listFor($request->user()));
     }
 }

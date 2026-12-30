@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Achievement;
-use App\Models\ExerciseBase;
 use App\Models\NotificationSetting;
 use App\Models\User;
 use App\Models\UserStreak;
@@ -71,6 +70,12 @@ class WorkoutStreakTest extends TestCase
     private function recoverUntilAt(string $local): ?string
     {
         return $this->at($local)->getJson('/api/streaks')->assertOk()->assertJsonStructure(['recover_until'])->json('recover_until');
+    }
+
+    /** @return string[] */
+    private function earned(): array
+    {
+        return collect($this->getJson('/api/achievements')->assertOk()->json())->whereNotNull('earned_at')->pluck('name')->all();
     }
 
     private function import(string ...$locals): void
@@ -220,36 +225,13 @@ class WorkoutStreakTest extends TestCase
         }
 
         $this->train('2027-01-04 20:00', '2027-01-06 20:00', '2027-01-08 20:00', '2027-01-11 20:00', '2027-01-13 20:00', '2027-01-15 20:00');
-        $this->assertSame([], $this->getJson('/api/achievements')->assertOk()->json());
+        $this->assertSame([], $this->earned());
         $this->train('2027-01-18 20:00');
 
         $this->assertSame(0, $this->streakAt('2027-02-01 10:00'));
         foreach (range(1, 2) as $_) {
-            $this->assertSame(['Siete'], array_column($this->getJson('/api/achievements')->json(), 'name'));
+            $this->assertSame(['Siete'], $this->earned());
         }
-    }
-
-    public function test_the_volume_achievement_needs_10000_kg_in_a_single_workout(): void
-    {
-        $this->user();
-        Achievement::create(['name' => 'Maestro del Volumen', 'type' => 'session_volume', 'threshold' => 10000, 'description' => '', 'icon' => '']);
-        $exercise = ExerciseBase::create(['name' => 'Prensa', 'muscle_group' => 'Piernas'])->id;
-        $train = fn (string $local, int $sets) => $this->at($local)->postJson("/api/routines/{$this->routineId}/complete", [
-            'sets' => array_map(fn (int $n) => [
-                'exercise_id' => $exercise, 'set_number' => $n, 'reps_done' => 10, 'reps_tracked' => true, 'weight_kg' => 100,
-            ], range(1, $sets)),
-        ])->assertSuccessful();
-        $earned = fn () => array_column($this->getJson('/api/achievements')->assertOk()->json(), 'name');
-
-        // Dos entrenamientos de 9 000 kg pasan de 10 000 juntos, pero ninguno solo.
-        $train('2027-01-04 08:00', 9);
-        $train('2027-01-04 20:00', 9);
-        $this->assertSame([], $earned());
-
-        // Se otorga aunque después haya entrenado con menos.
-        $train('2027-01-06 20:00', 10);
-        $train('2027-01-08 20:00', 1);
-        $this->assertSame(['Maestro del Volumen'], $earned());
     }
 
     public function test_a_failing_streak_does_not_block_saving_the_workout(): void

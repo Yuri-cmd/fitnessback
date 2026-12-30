@@ -73,9 +73,9 @@
                 </div>
                 <div>
                     <p class="text-[11px] font-bold text-[#616161] tracking-widest uppercase">Correo</p>
-                    <a href="mailto:soporte@powerstack.app"
+                    <a href="mailto:contacto@mdcm-solutions.com"
                        class="text-sm font-bold text-[#121212] hover:underline">
-                        soporte@powerstack.app
+                        contacto@mdcm-solutions.com
                     </a>
                 </div>
             </div>
