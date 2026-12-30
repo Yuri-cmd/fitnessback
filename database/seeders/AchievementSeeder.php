@@ -36,7 +36,7 @@ class AchievementSeeder extends Seeder
             ],
             [
                 'name' => 'Maestro del Volumen',
-                'description' => 'Mueve un total de 10,000kg en una sesión.',
+                'description' => "Levanta 10\u{A0}000\u{A0}kg en un entrenamiento, sumando peso × reps de cada serie.",
                 'icon' => 'fa-solid fa-dumbbell',
                 'type' => 'session_volume',
                 'threshold' => 10000,

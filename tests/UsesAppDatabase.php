@@ -48,6 +48,7 @@ trait UsesAppDatabase
             '2026_12_31_000001_add_training_and_weekly_features',
             '2026_12_31_000002_add_push_fields',
             '2026_12_31_000003_add_workout_due_date_to_user_streaks',
+            '2026_12_31_000004_explain_volume_achievement',
         ] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/{$migration}.php"]);
         }

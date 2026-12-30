@@ -14,14 +14,17 @@ class StreakController extends Controller
     {
         $user = $request->user();
         $streak = UserStreak::of($user);
+        $today = UserClock::now($user);
+        $trainingDays = $user->notificationSetting?->training_days ?? [];
 
         return response()->json([
-            'workout_streak' => $streak->workoutStreakOn(UserClock::now($user)),
+            'workout_streak' => $streak->workoutStreakOn($today),
             'water_streak' => $streak->water_streak,
             'best_workout_streak' => $streak->best_workout_streak,
             'best_water_streak' => $streak->best_water_streak,
             'last_workout_date' => $streak->last_workout_date?->toDateString(),
-            'training_days' => $user->notificationSetting?->training_days ?? [],
+            'training_days' => $trainingDays,
+            'recover_until' => $streak->recoverUntil($today, $trainingDays),
         ]);
     }
 }

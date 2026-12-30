@@ -178,6 +178,34 @@ class NotificationsTest extends TestCase
         $this->assertStringStartsWith('El día aún no termina', $this->sent[0]['body']);
     }
 
+    public function test_a_missed_workout_is_reminded_only_on_the_last_day_to_recover_it(): void
+    {
+        $user = $this->user([
+            'workout_reminder_enabled' => true, 'workout_reminder_time' => '18:00', 'training_days' => [1, 4],
+            'evening_motivation_enabled' => true, 'evening_motivation_time' => '21:00',
+        ]);
+        $routine = $user->routines()->create(['name' => 'R'])->id;
+        Carbon::setTestNow(Carbon::parse('2026-12-28 10:00', 'America/Lima')->utc());
+        $this->postJson("/api/routines/{$routine}/complete")->assertSuccessful();
+
+        $this->sentAt('2026-12-31 18:00');
+        $this->assertStringStartsWith('¡No pierdas tu racha de 1 día!', $this->sent[0]['body']);
+
+        // Se salta el jueves: viernes y sábado no se le insiste, y el domingo es el último día.
+        $this->assertSame([], $this->sentAt('2027-01-01 18:00'));
+        $this->assertSame(['evening_motivation'], $this->sentAt('2027-01-01 21:00'));
+        $this->assertStringStartsWith('Hoy tocaba descansar', $this->sent[0]['body']);
+        $this->assertSame(['workout_reminder'], $this->sentAt('2027-01-03 18:00'));
+        $this->assertSame('Te faltó un entrenamiento y hoy es el último día para recuperarlo. ¡Entrena y mantén tu racha de 1 día!', $this->sent[0]['body']);
+        $this->sentAt('2027-01-03 21:00');
+        $this->assertStringStartsWith('El día aún no termina', $this->sent[0]['body']);
+
+        // Si ya lo recuperó, no se le pide.
+        Carbon::setTestNow(Carbon::parse('2027-01-03 10:00', 'America/Lima')->utc());
+        $this->postJson("/api/routines/{$routine}/complete")->assertSuccessful();
+        $this->assertSame([], $this->sentAt('2027-01-03 18:00'));
+    }
+
     public function test_water_streak_closes_at_local_midnight_and_counts_each_day_once(): void
     {
         $user = $this->user(['water_goal_glasses' => 2]);

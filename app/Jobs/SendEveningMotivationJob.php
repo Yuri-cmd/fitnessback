@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\NotificationMessage;
 use App\Models\User;
+use App\Models\UserStreak;
 use App\Services\NotificationService;
 use App\Services\UserClock;
 use Illuminate\Bus\Queueable;
@@ -31,12 +32,15 @@ class SendEveningMotivationJob implements ShouldQueue
             try {
                 $firstName    = explode(' ', $user->name)[0];
                 $trainedToday = $user->routineLogs()->whereBetween('completed_at', UserClock::today($user))->exists();
+                $today        = UserClock::now($user);
+                $setting      = $user->notificationSetting;
 
                 if ($trainedToday) {
                     $template = NotificationMessage::random('motivacion', 'noche_entrenado');
                     $title    = "¡Excelente trabajo, {$firstName}! 🌙";
                     $body     = $template?->body ?? '¡Increíble esfuerzo hoy! 🏆 Descansa bien, mañana volvemos más fuertes.';
-                } elseif (! $user->notificationSetting->isTrainingDay(UserClock::now($user))) {
+                } elseif (! $setting->isTrainingDay($today)
+                    && UserStreak::of($user)->recoverUntil($today, $setting->training_days) !== $today->toDateString()) {
                     $title = "¡Buen descanso, {$firstName}! 🌙";
                     $body  = 'Hoy tocaba descansar: tus músculos crecen mientras te recuperas. 😴';
                 } else {

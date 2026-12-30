@@ -51,7 +51,7 @@ class UserStreak extends Model
         return $streak;
     }
 
-    /** Racha de entreno en ese día: cero si ya se pasó un entrenamiento que tocaba. */
+    /** Racha de entreno en ese día: cero si ya se le pasó el plazo para volver a entrenar. */
     public function workoutStreakOn(Carbon $day): int
     {
         $due = $this->workout_due_date?->toDateString();
@@ -61,7 +61,7 @@ class UserStreak extends Model
 
     /**
      * Suma un día entrenado y dice si contó: cada día cuenta una vez. Descansar no corta la
-     * racha; solo empieza de nuevo si se pasó un entrenamiento que tocaba.
+     * racha; empieza de nuevo si se saltó un entrenamiento que tocaba y no lo recuperó.
      *
      * @param  int[]|null  $trainingDays  Días en que toca entrenar (1 = lunes).
      */
@@ -92,6 +92,23 @@ class UserStreak extends Model
         $this->workout_due_date = self::dueAfter(Carbon::parse($from), $trainingDays);
     }
 
+    /**
+     * Último día para recuperar el entrenamiento que se saltó sin perder la racha, o null si
+     * no le falta ninguno.
+     *
+     * @param  int[]|null  $trainingDays
+     */
+    public function recoverUntil(Carbon $today, ?array $trainingDays): ?string
+    {
+        if (! $trainingDays || ! $this->workoutStreakOn($today)) return null;
+
+        // Si el próximo que toca, contando hoy, cae después del plazo, el anterior ya se pasó.
+        $due = $this->workout_due_date->toDateString();
+        [$next] = self::upcoming($today->copy()->subDay(), $trainingDays);
+
+        return $next->toDateString() > $due ? $due : null;
+    }
+
     /** Suma un día con la meta de agua cumplida. Aquí sí cuentan los días seguidos. */
     public function countWater(Carbon $day): void
     {
@@ -113,15 +130,33 @@ class UserStreak extends Model
         }
     }
 
-    /** El siguiente día que toca entrenar o, si no los eligió, el último que aguanta la racha. */
+    /**
+     * Último día para volver a entrenar sin perder la racha. Con días elegidos es la víspera del
+     * segundo que toca: si se salta el primero, puede recuperarlo hasta que llegue el siguiente.
+     *
+     * @param  int[]|null  $trainingDays
+     */
     private static function dueAfter(Carbon $day, ?array $trainingDays): string
     {
-        $wait = $trainingDays
-            ? collect(range(1, 7))->first(
-                fn (int $i) => in_array($day->copy()->addDays($i)->dayOfWeekIso, $trainingDays), 7)
-            : self::MAX_REST_DAYS + 1;
+        $due = $trainingDays
+            ? self::upcoming($day, $trainingDays)[1]->subDay()
+            : $day->copy()->addDays(self::MAX_REST_DAYS + 1);
 
-        return $day->copy()->addDays($wait)->toDateString();
+        return $due->toDateString();
+    }
+
+    /**
+     * Los dos próximos días de entrenamiento después de $day.
+     *
+     * @param  int[]  $trainingDays
+     * @return Carbon[]
+     */
+    private static function upcoming(Carbon $day, array $trainingDays): array
+    {
+        return collect(range(1, 14))
+            ->map(fn (int $i) => $day->copy()->addDays($i))
+            ->filter(fn (Carbon $date) => in_array($date->dayOfWeekIso, $trainingDays))
+            ->take(2)->values()->all();
     }
 
     public function user()

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Achievement;
+use App\Models\ExerciseBase;
 use App\Models\NotificationSetting;
 use App\Models\User;
 use App\Models\UserStreak;
@@ -67,6 +68,11 @@ class WorkoutStreakTest extends TestCase
         return $this->at($local)->getJson('/api/streaks')->assertOk()->json('workout_streak');
     }
 
+    private function recoverUntilAt(string $local): ?string
+    {
+        return $this->at($local)->getJson('/api/streaks')->assertOk()->assertJsonStructure(['recover_until'])->json('recover_until');
+    }
+
     private function import(string ...$locals): void
     {
         DB::table('routine_logs')->insert(array_map(fn ($local) => [
@@ -75,7 +81,7 @@ class WorkoutStreakTest extends TestCase
         ], $locals));
     }
 
-    public function test_rest_days_keep_the_streak_and_a_missed_training_day_ends_it(): void
+    public function test_rest_days_keep_the_streak_and_a_missed_workout_not_recovered_ends_it(): void
     {
         $this->user(self::MON_WED_FRI);
 
@@ -86,13 +92,51 @@ class WorkoutStreakTest extends TestCase
         $this->train('2027-01-11 20:00');
         $this->assertSame(4, $this->streakAt('2027-01-12 10:00'));
 
-        // Falta el miércoles 13: la pierde cuando ese día termina, no antes.
-        $this->assertSame(4, $this->streakAt('2027-01-13 23:59'));
-        $this->assertSame(0, $this->streakAt('2027-01-14 00:00'));
+        // Falta el miércoles 13 y tampoco va el jueves: la pierde al llegar el viernes, que ya toca otro.
+        $this->assertSame(4, $this->streakAt('2027-01-14 23:59'));
+        $this->assertSame(0, $this->streakAt('2027-01-15 00:00'));
+        $this->assertNull($this->recoverUntilAt('2027-01-15 00:00'));
 
         $this->train('2027-01-15 20:00');
         $this->getJson('/api/streaks')->assertJsonPath('workout_streak', 1)->assertJsonPath('best_workout_streak', 4)
             ->assertJsonPath('last_workout_date', '2027-01-15')->assertJsonPath('training_days', self::MON_WED_FRI);
+    }
+
+    public function test_a_missed_workout_can_be_recovered_before_the_next_one(): void
+    {
+        $this->user(self::MON_WED_FRI);
+        $this->train('2027-01-04 20:00');
+        $this->assertNull($this->recoverUntilAt('2027-01-05 10:00'));
+        $this->assertNull($this->recoverUntilAt('2027-01-06 23:59')); // El miércoles todavía puede ir.
+
+        // Se salta el miércoles y va el jueves.
+        $this->assertSame('2027-01-07', $this->recoverUntilAt('2027-01-07 00:00'));
+        $this->train('2027-01-07 20:00');
+        $this->assertSame(2, $this->streakAt('2027-01-07 21:00'));
+        $this->assertNull($this->recoverUntilAt('2027-01-07 21:00'));
+
+        // Se salta el viernes: tiene todo el fin de semana. Recuperarlo no reemplaza al lunes.
+        $this->assertSame('2027-01-10', $this->recoverUntilAt('2027-01-09 10:00'));
+        $this->train('2027-01-10 20:00');
+        $this->assertSame(3, $this->streakAt('2027-01-11 10:00'));
+        $this->assertSame('2027-01-12', $this->recoverUntilAt('2027-01-12 10:00'));
+        $this->assertSame(0, $this->streakAt('2027-01-13 00:00'));
+    }
+
+    public function test_consecutive_training_days_only_recover_on_the_rest_that_follows(): void
+    {
+        $this->user([1, 2, 3, 4, 5]);
+
+        // Se salta el martes: el miércoles ya toca otro, así que no queda día para recuperarlo.
+        $this->train('2027-01-04 20:00');
+        $this->assertSame(1, $this->streakAt('2027-01-05 23:59'));
+        $this->assertSame(0, $this->streakAt('2027-01-06 00:00'));
+
+        // Se salta el viernes: lo recupera el fin de semana.
+        $this->train('2027-01-06 20:00', '2027-01-07 20:00');
+        $this->assertSame('2027-01-10', $this->recoverUntilAt('2027-01-09 10:00'));
+        $this->train('2027-01-09 20:00', '2027-01-11 20:00');
+        $this->assertSame(4, $this->streakAt('2027-01-11 21:00'));
     }
 
     public function test_extra_workouts_add_a_day_but_do_not_replace_the_next_one(): void
@@ -103,7 +147,8 @@ class WorkoutStreakTest extends TestCase
         $this->assertSame(1, $this->streakAt('2027-01-04 21:00'));
         $this->train('2027-01-05 20:00');
         $this->assertSame(2, $this->streakAt('2027-01-06 23:59'));
-        $this->assertSame(0, $this->streakAt('2027-01-07 00:00'));
+        $this->assertSame('2027-01-07', $this->recoverUntilAt('2027-01-07 10:00'));
+        $this->assertSame(0, $this->streakAt('2027-01-08 00:00'));
     }
 
     public function test_without_chosen_days_it_survives_two_rest_days_in_a_row(): void
@@ -114,6 +159,7 @@ class WorkoutStreakTest extends TestCase
         $this->assertSame(2, $this->streakAt('2027-01-11 10:00'));
         $this->train('2027-01-11 20:00');
         $this->assertSame(3, $this->streakAt('2027-01-14 23:59'));
+        $this->assertNull($this->recoverUntilAt('2027-01-14 23:59')); // Sin días elegidos no se saltó ninguno.
         $this->assertSame(0, $this->streakAt('2027-01-15 00:00'));
     }
 
@@ -137,11 +183,13 @@ class WorkoutStreakTest extends TestCase
 
         // Sin elegir, el lunes sería su último día. Con martes y jueves, el lunes es de descanso.
         $this->at('2027-01-10 10:00')->putJson('/api/notification-settings', ['training_days' => [2, 4]])->assertOk();
-        $this->assertSame(1, $this->streakAt('2027-01-12 10:00'));
+        $this->assertNull($this->recoverUntilAt('2027-01-12 23:59'));
 
-        // Guardar otra vez los mismos días no la alarga.
-        $this->putJson('/api/notification-settings', ['training_days' => [2, 4]])->assertOk();
-        $this->assertSame(0, $this->streakAt('2027-01-13 00:00'));
+        // Se salta el martes. Guardar otra vez los mismos días no alarga el plazo.
+        $this->at('2027-01-13 10:00')->putJson('/api/notification-settings', ['training_days' => [2, 4]])->assertOk();
+        $this->assertSame('2027-01-13', $this->recoverUntilAt('2027-01-13 10:00'));
+        $this->assertSame(1, $this->streakAt('2027-01-13 23:59'));
+        $this->assertSame(0, $this->streakAt('2027-01-14 00:00'));
     }
 
     public function test_history_from_the_old_server_counts_in_local_days(): void
@@ -167,7 +215,7 @@ class WorkoutStreakTest extends TestCase
     public function test_the_streak_achievement_is_awarded_even_if_the_streak_ended(): void
     {
         $this->user(self::MON_WED_FRI);
-        foreach ([['Siete', 'streak', 7], ['Ocho', 'streak', 8], ['Volumen', 'session_volume', 1]] as [$name, $type, $threshold]) {
+        foreach ([['Siete', 'streak', 7], ['Ocho', 'streak', 8], ['Otro', 'desconocido', 1]] as [$name, $type, $threshold]) {
             Achievement::create(compact('name', 'type', 'threshold') + ['description' => '', 'icon' => '']);
         }
 
@@ -179,6 +227,29 @@ class WorkoutStreakTest extends TestCase
         foreach (range(1, 2) as $_) {
             $this->assertSame(['Siete'], array_column($this->getJson('/api/achievements')->json(), 'name'));
         }
+    }
+
+    public function test_the_volume_achievement_needs_10000_kg_in_a_single_workout(): void
+    {
+        $this->user();
+        Achievement::create(['name' => 'Maestro del Volumen', 'type' => 'session_volume', 'threshold' => 10000, 'description' => '', 'icon' => '']);
+        $exercise = ExerciseBase::create(['name' => 'Prensa', 'muscle_group' => 'Piernas'])->id;
+        $train = fn (string $local, int $sets) => $this->at($local)->postJson("/api/routines/{$this->routineId}/complete", [
+            'sets' => array_map(fn (int $n) => [
+                'exercise_id' => $exercise, 'set_number' => $n, 'reps_done' => 10, 'reps_tracked' => true, 'weight_kg' => 100,
+            ], range(1, $sets)),
+        ])->assertSuccessful();
+        $earned = fn () => array_column($this->getJson('/api/achievements')->assertOk()->json(), 'name');
+
+        // Dos entrenamientos de 9 000 kg pasan de 10 000 juntos, pero ninguno solo.
+        $train('2027-01-04 08:00', 9);
+        $train('2027-01-04 20:00', 9);
+        $this->assertSame([], $earned());
+
+        // Se otorga aunque después haya entrenado con menos.
+        $train('2027-01-06 20:00', 10);
+        $train('2027-01-08 20:00', 1);
+        $this->assertSame(['Maestro del Volumen'], $earned());
     }
 
     public function test_a_failing_streak_does_not_block_saving_the_workout(): void
