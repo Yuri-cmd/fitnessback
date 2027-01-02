@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProgressCheckinController;
 use App\Http\Controllers\Api\QuickMealController;
+use App\Http\Controllers\Api\RecipeController;
 use App\Http\Controllers\Api\RoutineController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\StreakController;
@@ -114,6 +115,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Las llamadas a la IA tienen costo: se limitan por usuario.
         Route::middleware('throttle:10,1')->group(function () {
             Route::post('/plan', [DietController::class, 'generatePlan']);
+            Route::post('/recipe', [RecipeController::class, 'store']);
             Route::post('/meals', [DietController::class, 'storeMeal']);
             Route::post('/review', [DietController::class, 'review']);
         });
