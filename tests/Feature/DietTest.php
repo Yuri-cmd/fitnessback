@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -117,6 +118,22 @@ class DietTest extends TestCase
             '*modelo-a*' => Http::response(['error' => ['message' => 'high demand']], 503),
             '*modelo-b*' => Http::response($this->gemini(['answer' => 'Vas bien', 'tips' => []])),
         ]);
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/diet/review', [])->assertOk()->assertJsonPath('answer', 'Vas bien');
+    }
+
+    public function test_a_model_that_hangs_leaves_time_for_the_next_one(): void
+    {
+        config(['services.gemini.models' => 'modelo-a,modelo-b']);
+        Http::fake(function ($request, array $options) {
+            $this->assertLessThanOrEqual(40, $options['timeout']);
+            if (str_contains($request->url(), 'modelo-a')) {
+                throw new ConnectionException('Operation timed out');
+            }
+
+            return Http::response($this->gemini(['answer' => 'Vas bien', 'tips' => []]));
+        });
         Sanctum::actingAs(User::factory()->create());
 
         $this->postJson('/api/diet/review', [])->assertOk()->assertJsonPath('answer', 'Vas bien');

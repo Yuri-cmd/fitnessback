@@ -6,6 +6,7 @@ use App\Exceptions\GeminiException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class GeminiService
 {
@@ -13,6 +14,9 @@ class GeminiService
 
     /** Cloudflare corta a los 100 s: todo el intento debe terminar antes. */
     private const TOTAL_BUDGET_SECONDS = 80;
+
+    /** Lo normal son 2 a 10 s. Un modelo que tarda más está colgado: se prueba el siguiente. */
+    private const ATTEMPT_SECONDS = 40;
 
     /** Saturación o error temporal: se prueba el siguiente modelo. */
     private const TEMPORARY = [429, 500, 502, 503, 504];
@@ -44,7 +48,7 @@ class GeminiService
             try {
                 $response = Http::withHeaders(['x-goog-api-key' => $key])
                     ->connectTimeout(10)
-                    ->timeout($remaining)
+                    ->timeout(min($remaining, self::ATTEMPT_SECONDS))
                     ->post(self::BASE_URL."/{$model}:generateContent", [
                         'systemInstruction' => ['parts' => [['text' => $system]]],
                         'contents' => [['role' => 'user', 'parts' => $parts]],
@@ -62,7 +66,11 @@ class GeminiService
             }
 
             if (in_array($response->status(), self::TEMPORARY, true)) {
-                Log::warning('Gemini saturado', ['model' => $model, 'status' => $response->status()]);
+                Log::warning('Gemini saturado', [
+                    'model' => $model,
+                    'status' => $response->status(),
+                    'body' => Str::limit((string) $response->json('error.message'), 400),
+                ]);
 
                 continue;
             }

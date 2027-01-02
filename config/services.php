@@ -30,8 +30,9 @@ return [
 
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
-        // En orden de preferencia; si uno está saturado se usa el siguiente.
-        'models' => env('GEMINI_MODELS', 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-flash-latest'),
+        // En orden de preferencia; si uno está saturado se usa el siguiente. El límite de Google es
+        // por modelo: «latest» hoy es 3.5, así que el respaldo debe ser otro.
+        'models' => env('GEMINI_MODELS', 'gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-flash-latest'),
         'thinking' => env('GEMINI_THINKING', 'low'),
     ],
 
